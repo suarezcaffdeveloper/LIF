@@ -12,7 +12,7 @@ window.ELTABLON = {
   WHATSAPP_MENSAJE: "Hola! Vi ElTablón y quiero conocer el sistema para mi liga.",
 
   // Email de contacto.
-  EMAIL: "suarezz.santi01@gmail.com",
+  EMAIL: "eltablon.liga@gmail.com",
 
   // Formulario: URL de un servicio que reciba los datos (por ejemplo Formspree: "https://formspree.io/f/xxxxxxx").
   // Si queda vacío, el formulario abre el programa de correo del visitante con el mensaje ya escrito.
