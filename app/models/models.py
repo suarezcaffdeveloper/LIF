@@ -1,6 +1,6 @@
 from ..database.db import db
 from werkzeug.security import generate_password_hash, check_password_hash
-from sqlalchemy import CheckConstraint, UniqueConstraint, Index
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index, func
 import datetime
 
 class Club(db.Model):
@@ -348,3 +348,15 @@ class CapturaJornada(db.Model):
 # INDEXES UTILES
 # ---------------------------
 Index('ix_equipo_club_categoria', Equipo.club_id, Equipo.categoria)
+
+# Las tablas que más crecen y se consultan en las páginas públicas.
+# (Si se cambian, hay que crear una migración: ver migrations/versions/*indices*.)
+Index('ix_partido_torneo_categoria', Partido.torneo_id, func.lower(Partido.categoria))
+Index('ix_partido_equipo_local', Partido.equipo_local_id)
+Index('ix_partido_equipo_visitante', Partido.equipo_visitante_id)
+Index('ix_partido_fase', Partido.fase_id)
+Index('ix_estado_jugador_partido_partido', EstadoJugadorPartido.id_partido)
+Index('ix_jugador_club', Jugador.club_id)
+Index('ix_jugador_equipo_equipo', JugadorEquipo.equipo_id)
+Index('ix_noticia_fecha', Noticia.fecha_publicacion)
+Index('ix_video_fecha', Video.fecha_subida)

@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, render_template, jsonify, json, request, redirect, url_for, flash, abort
+from flask import Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
      EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada
@@ -52,6 +52,26 @@ def admin_required(f):
         return f(*args, **kwargs)
     return wrapper
 
+def _torneo_activo():
+    """Torneo activo, consultado una sola vez por request (antes se repetía 4-6 veces).
+    Dura solo el request: no hay riesgo de datos viejos entre workers ni entre bases (demo)."""
+    if not has_request_context():
+        return Torneo.query.filter_by(activo=True).first()
+    if not hasattr(g, "_torneo_activo"):
+        g._torneo_activo = Torneo.query.filter_by(activo=True).first()
+    return g._torneo_activo
+
+
+def _temporada_activa():
+    """Temporada activa, consultada una sola vez por request."""
+    if not has_request_context():
+        return Temporada.query.filter_by(activa=True).first()
+    if not hasattr(g, "_temporada_activa"):
+        g._temporada_activa = Temporada.query.filter_by(activa=True).first()
+    return g._temporada_activa
+
+
+
 @views.route('/health')
 def health():
     """Ping liviano para un monitor externo (UptimeRobot, etc.): mantiene despierto
@@ -97,7 +117,7 @@ def _datos_portada():
     sus partidos de fase regular, la tabla y los máximos goleadores.
     `proximo` es el partido pendiente más cercano de toda la liga.
     """
-    torneo = Torneo.query.filter_by(activo=True).first()
+    torneo = _torneo_activo()
     hoy = dt.date.today()
     categorias = []
     proximo = None
@@ -389,7 +409,7 @@ def fixture(bloque, categoria=None):
                 ~Fase.nombre.in_(fases_playoff)
             )
         )
-        .order_by(Partido.jornada, Partido.fecha_partido)
+        .order_by(Partido.jornada, Partido.fecha_partido, Partido.id)
         .options(
             joinedload(Partido.equipo_local),
             joinedload(Partido.equipo_visitante),
@@ -436,7 +456,7 @@ def fixture(bloque, categoria=None):
             func.lower(Partido.categoria).in_(categorias_filtradas),
             Fase.nombre.in_(fases_playoff)
         )
-        .order_by(Fase.orden, Partido.jornada)
+        .order_by(Fase.orden, Partido.jornada, Partido.id)
         .options(
             joinedload(Partido.equipo_local),
             joinedload(Partido.equipo_visitante),
@@ -609,8 +629,8 @@ def recalcular_tabla_posiciones(categoria):
     categoria = categoria.lower()
 
     # 1️⃣ Obtener temporada activa
-    temporada_activa = Temporada.query.filter_by(activa=True).first()
-    torneo_activo = Torneo.query.filter_by(activo=True).first()
+    temporada_activa = _temporada_activa()
+    torneo_activo = _torneo_activo()
     if not temporada_activa or not torneo_activo:
         return []
 
@@ -717,7 +737,7 @@ def calcular_rachas(tabla, categoria, torneo_activo=None):
     Una sola consulta para toda la categoría (antes eran 2 por equipo).
     """
     if torneo_activo is None:
-        torneo_activo = Torneo.query.filter_by(activo=True).first()
+        torneo_activo = _torneo_activo()
 
     if not torneo_activo:
         return {}
