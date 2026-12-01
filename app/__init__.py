@@ -108,9 +108,19 @@ def create_app():
     DATABASE_URL = _normalizar_db_url("DATABASE_URL", DATABASE_URL)
 
     app.config["SQLALCHEMY_DATABASE_URI"] = DATABASE_URL
-    # Verifica la conexión antes de usarla: evita errores si Postgres cortó una
-    # conexión ociosa mientras el servicio estaba inactivo.
-    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True}
+    # - pool_pre_ping: verifica la conexión antes de usarla (evita errores si Postgres
+    #   cortó una conexión ociosa mientras el servicio estaba inactivo).
+    # - pool_size + max_overflow: tope de conexiones por worker. Debe cubrir los hilos de
+    #   gunicorn (ver gunicorn.conf.py) sin pasarse del límite de conexiones de Postgres.
+    # - pool_recycle: renueva conexiones viejas antes de que el servidor las corte.
+    # - pool_timeout: si no hay conexión libre, falla en 10 s en vez de colgar la request.
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {
+        "pool_pre_ping": True,
+        "pool_size": int(os.environ.get("DB_POOL_SIZE", 5)),
+        "max_overflow": int(os.environ.get("DB_MAX_OVERFLOW", 5)),
+        "pool_recycle": 280,
+        "pool_timeout": 10,
+    }
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 
     # -----------------------

@@ -58,6 +58,7 @@ def invalidar():
         pass
     with _lock:
         _cache.clear()
+        _candados.clear()
 
 
 def _clave():
@@ -81,6 +82,22 @@ def _es_cacheable():
     )
 
 
+_candados = {}
+
+
+def _servir_guardada(clave):
+    """Respuesta guardada y vigente para la clave, o None."""
+    version = _version()
+    with _lock:
+        entrada = _cache.get(clave)
+        if not entrada or entrada[0] != version or entrada[1] <= time.monotonic():
+            return None
+        _cache.move_to_end(clave)
+    resp = current_app.response_class(entrada[2], status=200, mimetype=entrada[3])
+    resp.headers["X-Cache"] = "HIT"
+    return resp
+
+
 def cache_publico(vista):
     @wraps(vista)
     def envoltura(*args, **kwargs):
@@ -89,29 +106,32 @@ def cache_publico(vista):
             return vista(*args, **kwargs)
 
         clave = _clave()
-        version = _version()
-        ahora = time.monotonic()
-        with _lock:
-            entrada = _cache.get(clave)
-            if entrada and entrada[0] == version and entrada[1] > ahora:
-                _cache.move_to_end(clave)
-            else:
-                entrada = None
-        if entrada:
-            _, _, cuerpo, mimetype = entrada
-            resp = current_app.response_class(cuerpo, status=200, mimetype=mimetype)
-            resp.headers["X-Cache"] = "HIT"
+        resp = _servir_guardada(clave)
+        if resp:
             return resp
 
-        resp = make_response(vista(*args, **kwargs))
-        resp.headers["X-Cache"] = "MISS"
-        if resp.status_code == 200 and not resp.direct_passthrough and not session.modified:
-            with _lock:
-                _cache[clave] = (version, ahora + ttl, resp.get_data(), resp.mimetype)
-                _cache.move_to_end(clave)
-                while len(_cache) > MAX_ENTRADAS:
-                    _cache.popitem(last=False)
-        return resp
+        # Una sola request calcula la página; las demás con la misma clave esperan
+        # y la reciben guardada (evita que 50 visitas simultáneas la calculen 50 veces).
+        with _lock:
+            if len(_candados) > 2 * MAX_ENTRADAS:
+                _candados.clear()
+            candado = _candados.setdefault(clave, Lock())
+        with candado:
+            resp = _servir_guardada(clave)
+            if resp:
+                return resp
+
+            version = _version()
+            ahora = time.monotonic()
+            resp = make_response(vista(*args, **kwargs))
+            resp.headers["X-Cache"] = "MISS"
+            if resp.status_code == 200 and not resp.direct_passthrough and not session.modified:
+                with _lock:
+                    _cache[clave] = (version, ahora + ttl, resp.get_data(), resp.mimetype)
+                    _cache.move_to_end(clave)
+                    while len(_cache) > MAX_ENTRADAS:
+                        _cache.popitem(last=False)
+            return resp
 
     return envoltura
 
