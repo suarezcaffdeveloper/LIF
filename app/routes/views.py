@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from collections import defaultdict
 from ..database.db import db
 from sqlalchemy import func, or_, and_, literal
-from sqlalchemy.orm import joinedload
+from sqlalchemy.orm import joinedload, selectinload
 from app.utils.email_utils import enviar_mail_bienvenida, enviar_mail_jornada, jornada_completa
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
 from app.ligas import LIGA, FORMATO
@@ -120,12 +120,14 @@ def _datos_portada():
             if jornada is not None:
                 partidos = (
                     regular.filter(Partido.jornada == jornada)
+                    .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
                     .order_by(Partido.fecha_partido, Partido.hora_partido, Partido.id)
                     .all()
                 )
 
             pendiente = (
                 regular.filter(Partido.jugado == False, Partido.fecha_partido >= hoy)
+                .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
                 .order_by(Partido.fecha_partido, Partido.hora_partido)
                 .first()
             )
@@ -388,6 +390,12 @@ def fixture(bloque, categoria=None):
             )
         )
         .order_by(Partido.jornada, Partido.fecha_partido)
+        .options(
+            joinedload(Partido.equipo_local),
+            joinedload(Partido.equipo_visitante),
+            joinedload(Partido.fase),
+            selectinload(Partido.estadisticas_jugadores),
+        )
         .all()
     )
 
@@ -429,6 +437,11 @@ def fixture(bloque, categoria=None):
             Fase.nombre.in_(fases_playoff)
         )
         .order_by(Fase.orden, Partido.jornada)
+        .options(
+            joinedload(Partido.equipo_local),
+            joinedload(Partido.equipo_visitante),
+            selectinload(Partido.estadisticas_jugadores),
+        )
         .all()
     )
 
@@ -697,67 +710,43 @@ def recalcular_tabla_posiciones(categoria):
 # =========================
 # CALCULAR RACHAS
 # =========================
-def calcular_rachas(tabla, categoria):
+def calcular_rachas(tabla, categoria, torneo_activo=None):
     """
     Devuelve un diccionario con rachas de los últimos 5 partidos
     de cada equipo SOLO de la temporada activa.
+    Una sola consulta para toda la categoría (antes eran 2 por equipo).
     """
-    torneo_activo = Torneo.query.filter_by(activo=True).first()
+    if torneo_activo is None:
+        torneo_activo = Torneo.query.filter_by(activo=True).first()
 
     if not torneo_activo:
         return {}
-    
-    rachas = {}
 
-    for equipo in tabla:
-        equipo_db = Equipo.query.filter(
-            func.lower(Equipo.categoria) == categoria.lower(),
-            Equipo.id == equipo['id_equipo']
-        ).first()
+    ids = [e['id_equipo'] for e in tabla]
+    partidos = (
+        db.session.query(
+            Partido.equipo_local_id, Partido.equipo_visitante_id,
+            Partido.goles_local, Partido.goles_visitante,
+        )
+        .outerjoin(Fase, Partido.fase_id == Fase.id)
+        .filter(
+            func.lower(Partido.categoria) == categoria.lower(),
+            Partido.jugado == True,
+            Partido.torneo_id == torneo_activo.id,
+            or_(Partido.fase_id == None, Fase.nombre == "Regular"),
+        )
+        .order_by(Partido.fecha_partido.desc(), Partido.id.desc())
+        .all()
+    )
 
-        tendencia = []
+    ultimos = {i: [] for i in ids}
+    for local_id, visita_id, gl, gv in partidos:
+        for eq_id, gf, gc in ((local_id, gl, gv), (visita_id, gv, gl)):
+            lista = ultimos.get(eq_id)
+            if lista is not None and len(lista) < 5:
+                lista.append("G" if gf > gc else "E" if gf == gc else "P")
 
-        if equipo_db:
-            # Últimos 5 partidos jugados SOLO de fase regular
-            # y SOLO de la temporada activa
-            partidos_ultimos = (
-                db.session.query(Partido)
-                .join(Torneo, Partido.torneo_id == Torneo.id)
-                .outerjoin(Fase, Partido.fase_id == Fase.id)
-                .filter(
-                    func.lower(Partido.categoria) == categoria.lower(),
-                    Partido.jugado == True,
-                    Partido.torneo_id == torneo_activo.id,  # 🔥 FILTRO CLAVE
-                    or_(
-                        Partido.fase_id == None,
-                        Fase.nombre == "Regular"
-                    ),
-                    or_(
-                        Partido.equipo_local_id == equipo_db.id,
-                        Partido.equipo_visitante_id == equipo_db.id
-                    )
-                )
-                .order_by(Partido.fecha_partido.desc())
-                .limit(5)
-                .all()
-            )
-
-            for p in partidos_ultimos:
-                if p.equipo_local_id == equipo_db.id:
-                    gf, gc = p.goles_local, p.goles_visitante
-                else:
-                    gf, gc = p.goles_visitante, p.goles_local
-
-                if gf > gc:
-                    tendencia.append("G")
-                elif gf == gc:
-                    tendencia.append("E")
-                else:
-                    tendencia.append("P")
-
-        rachas[equipo['nombre_equipo']] = tendencia
-
-    return rachas
+    return {e['nombre_equipo']: ultimos[e['id_equipo']] for e in tabla}
 # ===========================================
 # RUTA DE RECALCULO MANUAL (DEBUG)
 # ===========================================
