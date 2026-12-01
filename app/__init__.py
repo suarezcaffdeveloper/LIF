@@ -308,6 +308,9 @@ def create_app():
     # -----------------------
     # BLUEPRINTS
     # -----------------------
+    from .utils.cache_paginas import registrar as registrar_cache
+    registrar_cache(app)
+
     from .routes.views import views
     app.register_blueprint(views)
 

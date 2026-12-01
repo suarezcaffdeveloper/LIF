@@ -12,6 +12,7 @@ from app.utils.email_utils import enviar_mail_bienvenida, enviar_mail_jornada, j
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
 from app.ligas import LIGA, FORMATO
 from app.temas import tema_actual
+from app.utils.cache_paginas import cache_publico
 from datetime import datetime
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
@@ -86,6 +87,7 @@ def health():
 
 
 @views.route('/')
+@cache_publico
 def index():
     clubes = Club.query.all()
 
@@ -215,6 +217,7 @@ def club_plantel(club_id):
 
 
 @views.route('/noticias')
+@cache_publico
 def todas_noticias():
     noticias = Noticia.query.order_by(Noticia.fecha_publicacion.desc()).all()
     return render_template('noticias.html', noticias=noticias)
@@ -354,6 +357,7 @@ def activar_torneo(torneo_id):
 # ============================
 @views.route('/fixture/<bloque>')
 @views.route('/fixture/<bloque>/<categoria>')
+@cache_publico
 def fixture(bloque, categoria=None):
 
     # ✅ Obtener temporada activa primero
@@ -598,6 +602,7 @@ def calcular_estadisticas(goles, amarillas, rojas):
 # ========================== RUTA PRINCIPAL ==============================
 
 @views.route('/goleadores/<categoria>')
+@cache_publico
 def mostrar_estadisticas(categoria):
 
     goles = consulta_estadistica(EstadoJugadorPartido.cant_goles, categoria, limite=15)
@@ -787,6 +792,7 @@ def recalcular_tabla_manual(categoria):
 # TABLA DE POSICIONES
 # ===========================================
 @views.route('/tabla_posiciones/<categoria>')
+@cache_publico
 def tabla_posiciones(categoria):
     categoria = categoria.lower()
     categorias_validas = LIGA.slugs_categorias
