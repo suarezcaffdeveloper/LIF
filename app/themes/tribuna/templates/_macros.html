@@ -3,7 +3,7 @@
 
 {% macro escudo(club, clase='') -%}
 {%- set por_defecto = url_for('static', filename='escudos/predeterminada.png') -%}
-<img class="crest {{ clase }}" src="{{ (club.escudo_url if club and club.escudo_url) or por_defecto }}" alt="{{ 'Escudo de ' ~ club.nombre if club else '' }}" loading="lazy" onerror="this.onerror=null;this.src='{{ por_defecto }}'">
+<img class="crest {{ clase }}" src="{{ ((club.escudo_url | cdn(128)) if club and club.escudo_url else por_defecto) }}" alt="{{ 'Escudo de ' ~ club.nombre if club else '' }}" loading="lazy" onerror="this.onerror=null;this.src='{{ por_defecto }}'">
 {%- endmacro %}
 
 {% macro fecha_corta(f) -%}

@@ -9,7 +9,7 @@
     <div class="cards">
       {% for n in noticias %}
       <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="ncard">
-        <div class="ph">{% if n.imagen_url %}<img src="{{ n.imagen_url }}" alt="" loading="lazy">{% endif %}</div>
+        <div class="ph">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(700) }}" alt="" loading="lazy">{% endif %}</div>
         <div class="bd">
           <span class="etiq">{{ n.categoria or 'Noticias' }} · {{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</span>
           <h3>{{ n.titulo }}</h3>

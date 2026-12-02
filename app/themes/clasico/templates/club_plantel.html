@@ -317,7 +317,7 @@
 <!-- ─── HERO ─── -->
 <section class="club-hero">
     <div class="club-escudo-wrap">
-        <img src="{{ club.escudo_url }}" alt="Escudo {{ club.nombre }}">
+        <img loading="lazy" src="{{ club.escudo_url | cdn(160) }}" alt="Escudo {{ club.nombre }}">
     </div>
     <h1>{{ club.nombre }}</h1>
     {% if club.localidad %}

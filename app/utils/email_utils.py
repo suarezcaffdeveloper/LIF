@@ -1,4 +1,6 @@
 from flask_mail import Message
+from threading import Thread
+from types import SimpleNamespace
 from flask import current_app
 from app import mail
 import smtplib
@@ -14,7 +16,7 @@ def _pie():
     return f"{LIGA.nombre} — Temporada {datetime.now().year}"
 
 
-def enviar_mail_bienvenida(destinatario, nombre):
+def _enviar_mail_bienvenida(destinatario, nombre):
     """
     Envía un mail de bienvenida a un nuevo usuario registrado.
     """
@@ -53,7 +55,7 @@ def enviar_mail_bienvenida(destinatario, nombre):
 # --------------------------------------------------------------
 # --------------------------------------------------------------
 
-def enviar_mail_periodista(destinatario, nombre, password):
+def _enviar_mail_periodista(destinatario, nombre, password):
     """
     Envía las credenciales de acceso a un nuevo usuario periodista.
     """
@@ -152,7 +154,7 @@ def jornada_completa(jornada, categoria):
 # AUTOMATIZAR ENVIO DE MAIL CUANDO SE CARGA JORNADA
 # --------------------------------------------------------------
 
-def enviar_mail_jornada(usuarios, jornada, categoria):
+def _enviar_mail_jornada(usuarios, jornada, categoria):
     """
     Envía un mail a los usuarios notificando que se cargó la jornada.
     usuarios: lista de objetos Usuario con atributo email y nombre_completo
@@ -186,3 +188,38 @@ def enviar_mail_jornada(usuarios, jornada, categoria):
         )
  
         mail.send(msg)
+
+
+# --------------------------------------------------------------
+# ENVÍO EN SEGUNDO PLANO
+# --------------------------------------------------------------
+# SMTP puede tardar segundos (o fallar por timeout); no debe ocupar un hilo de
+# gunicorn ni demorar la respuesta al admin. Cada envío corre en su propio hilo
+# con su contexto de app (los errores se loguean, nunca llegan al usuario).
+
+def _en_segundo_plano(funcion, *args):
+    app = current_app._get_current_object()
+
+    def _trabajo():
+        try:
+            with app.app_context(), app.test_request_context():
+                funcion(*args)
+        except Exception as e:
+            print("❌ Error en envío de mail en segundo plano:", e)
+
+    Thread(target=_trabajo, daemon=True).start()
+    return True
+
+
+def enviar_mail_bienvenida(destinatario, nombre):
+    return _en_segundo_plano(_enviar_mail_bienvenida, destinatario, nombre)
+
+
+def enviar_mail_periodista(destinatario, nombre, password):
+    return _en_segundo_plano(_enviar_mail_periodista, destinatario, nombre, password)
+
+
+def enviar_mail_jornada(usuarios, jornada, categoria):
+    # Copia simple de los datos: los objetos ORM no se pueden usar desde otro hilo.
+    destinatarios = [SimpleNamespace(email=u.email, nombre_completo=u.nombre_completo) for u in usuarios]
+    return _en_segundo_plano(_enviar_mail_jornada, destinatarios, jornada, categoria)

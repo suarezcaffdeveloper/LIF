@@ -186,6 +186,7 @@ def _datos_portada():
     return {"categorias": categorias, "proximo": proximo, "totales": totales}
   
 @views.route('/club/<int:club_id>')
+@cache_publico
 def club_plantel(club_id):
     club = Club.query.get_or_404(club_id)
 
@@ -224,6 +225,7 @@ def todas_noticias():
 
 
 @views.route('/videos')
+@cache_publico
 def todos_videos():
     videos = Video.query.order_by(Video.fecha_subida.desc()).all()
     return render_template('videos.html', videos=videos)
@@ -4908,6 +4910,7 @@ def cargar_noticia():
     )
     
 @views.route('/noticia/<int:noticia_id>')
+@cache_publico
 def noticia_detalle(noticia_id):
     noticia = Noticia.query.get_or_404(noticia_id)
     return render_template('noticia_detalle.html', noticia=noticia)

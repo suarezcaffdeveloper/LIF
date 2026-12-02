@@ -1,12 +1,14 @@
 from flask import Flask, g, has_request_context, request, session
 import re
 import os
+import time
 from datetime import datetime
 import sqlalchemy as sa
 from dotenv import load_dotenv
 from flask_migrate import Migrate
 from flask_login import LoginManager, user_logged_in, user_logged_out
 from flask_mail import Mail
+from flask_compress import Compress
 from app.commands import create_admin, reset_demo_db, seed_liga_demo, _seed_demo_data
 import cloudinary
 import cloudinary.uploader
@@ -42,6 +44,18 @@ def youtube_id(url):
             return match.group(1)
 
     return url
+
+
+def cdn(url, ancho=600):
+    """Pide a Cloudinary la imagen en formato/calidad automáticos y con ancho acotado
+    (f_auto,q_auto,w_N): mismo aspecto, una fracción del peso. Las URLs que no son de
+    Cloudinary, o que ya traen transformaciones, se devuelven tal cual."""
+    if not url or "res.cloudinary.com" not in url or "/image/upload/" not in url:
+        return url
+    antes, despues = url.split("/image/upload/", 1)
+    if despues.startswith(("f_", "q_", "w_", "c_")):
+        return url
+    return f"{antes}/image/upload/f_auto,q_auto,w_{int(ancho)}/{despues}"
 
 
 def _normalizar_db_url(nombre_var, valor):
@@ -87,6 +101,7 @@ def create_app():
     # CONFIG GENERAL
     # -----------------------
     app.jinja_env.filters["youtube_id"] = youtube_id
+    app.jinja_env.filters["cdn"] = cdn
 
     # Tema visual: `TEMA` (variable de entorno) o el tema configurado en la liga.
     # Con DEMO_TEMAS=1 cada visita puede elegir tema y color (modo escaparate de la demo pública).
@@ -122,6 +137,23 @@ def create_app():
         "pool_timeout": 10,
     }
     app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+
+    # -----------------------
+    # RENDIMIENTO: compresión y caché de estáticos
+    # -----------------------
+    # Comprime HTML/CSS/JS/JSON (gzip, y brotli si está instalado).
+    app.config.setdefault("COMPRESS_MIN_SIZE", 500)
+    Compress(app)
+
+    # Estáticos cacheados 1 año en el navegador. Es seguro porque cada URL estática lleva
+    # ?v=<arranque>, que cambia con cada deploy y fuerza a bajar la versión nueva.
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = int(os.environ.get("STATIC_MAX_AGE", 31536000))
+    _version_estaticos = str(int(time.time()))
+
+    @app.url_defaults
+    def _versionar_estaticos(endpoint, values):
+        if endpoint == "static" or endpoint.endswith(".static"):
+            values.setdefault("v", _version_estaticos)
 
     # -----------------------
     # DATABASE DEMO (para reclutadores)

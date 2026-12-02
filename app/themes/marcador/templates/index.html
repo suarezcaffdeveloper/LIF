@@ -193,7 +193,7 @@
     <div class="noti-grid">
       {% set n = noticias[0] %}
       <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="destacada">
-        <div class="fondo">{% if n.imagen_url %}<img src="{{ n.imagen_url }}" alt="" loading="lazy">{% endif %}</div>
+        <div class="fondo">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(700) }}" alt="" loading="lazy">{% endif %}</div>
         <span class="meta">{{ n.categoria or 'Noticias' }} · {{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</span>
         <h3>{{ n.titulo }}</h3>
         <p>{{ n.contenido | striptags | truncate(150) }}</p>

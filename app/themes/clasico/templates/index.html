@@ -498,7 +498,7 @@
     <div class="equipos-grid">
         {% for club in clubes %}
         <a href="{{ url_for('views.club_plantel', club_id=club.id) }}" class="card-equipo" target="_self">
-            <img src="{{ club.escudo_url }}" alt="Escudo {{ club.nombre }}">
+            <img loading="lazy" src="{{ club.escudo_url | cdn(160) }}" alt="Escudo {{ club.nombre }}">
             <h3>{{ club.nombre }}</h3>
         </a>
         {% endfor %}
@@ -544,7 +544,7 @@
         <div class="col-md-4">
             <div class="card-noticia">
                 {% if noticia.imagen_url %}
-                <img src="{{ noticia.imagen_url }}" alt="{{ noticia.titulo }}">
+                <img loading="lazy" src="{{ noticia.imagen_url | cdn(700) }}" alt="{{ noticia.titulo }}">
                 {% endif %}
                 <div class="card-body">
                     <h5>

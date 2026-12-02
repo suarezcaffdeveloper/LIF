@@ -229,7 +229,7 @@
     <div class="news">
       {% set n = noticias[0] %}
       <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="hero-n">
-        <div class="art">{% if n.imagen_url %}<img src="{{ n.imagen_url }}" alt="">{% endif %}</div>
+        <div class="art">{% if n.imagen_url %}<img loading="lazy" src="{{ n.imagen_url | cdn(700) }}" alt="">{% endif %}</div>
         <span class="tag">{{ n.categoria or 'Noticias' }}</span>
         <h3>{{ n.titulo }}</h3>
         <p>{{ n.contenido | striptags | truncate(150) }}</p>

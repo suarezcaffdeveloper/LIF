@@ -172,7 +172,7 @@
         {% for noticia in noticias %}
         <div class="noticia-card">
             {% if noticia.imagen_url %}
-            <img src="{{ noticia.imagen_url }}" alt="{{ noticia.titulo }}">
+            <img loading="lazy" src="{{ noticia.imagen_url | cdn(700) }}" alt="{{ noticia.titulo }}">
             {% endif %}
             <div class="card-body">
                 <h5>

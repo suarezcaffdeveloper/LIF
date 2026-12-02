@@ -27,6 +27,7 @@ from ..database.db import is_demo_mode
 
 TTL_POR_DEFECTO = 60
 MAX_ENTRADAS = 300
+MAX_AGE_NAVEGADOR = 20  # segundos que el navegador reutiliza la página sin consultar
 
 _cache = OrderedDict()
 _lock = Lock()
@@ -85,6 +86,23 @@ def _es_cacheable():
 _candados = {}
 
 
+def _cabeceras_http(resp):
+    """Deja que el navegador (y un CDN, si lo hubiera) reutilice la página unos segundos
+    y la revalide con ETag (respuesta 304 sin cuerpo si no cambió).
+
+    - `public` solo si la página es igual para todos; en modo escaparate el tema sale de la
+      sesión, así que queda `private` (solo el navegador de esa visita).
+    - `Vary: Cookie` evita que una copia anónima se sirva a quien ya inició sesión.
+    """
+    visibilidad = "private" if current_app.config.get("ESCAPARATE") else "public"
+    resp.headers["Cache-Control"] = (
+        f"{visibilidad}, max-age={MAX_AGE_NAVEGADOR}, stale-while-revalidate={MAX_AGE_NAVEGADOR * 3}"
+    )
+    resp.vary.add("Cookie")
+    resp.add_etag()
+    return resp.make_conditional(request)
+
+
 def _servir_guardada(clave):
     """Respuesta guardada y vigente para la clave, o None."""
     version = _version()
@@ -95,7 +113,7 @@ def _servir_guardada(clave):
         _cache.move_to_end(clave)
     resp = current_app.response_class(entrada[2], status=200, mimetype=entrada[3])
     resp.headers["X-Cache"] = "HIT"
-    return resp
+    return _cabeceras_http(resp)
 
 
 def cache_publico(vista):
@@ -131,6 +149,7 @@ def cache_publico(vista):
                     _cache.move_to_end(clave)
                     while len(_cache) > MAX_ENTRADAS:
                         _cache.popitem(last=False)
+                return _cabeceras_http(resp)
             return resp
 
     return envoltura

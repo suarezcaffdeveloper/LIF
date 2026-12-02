@@ -237,7 +237,7 @@
     <div class="news-grid">
       {% set n = noticias[0] %}
       <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="news-hero rv">
-        <div class="ph">{% if n.imagen_url %}<img src="{{ n.imagen_url }}" alt="" loading="lazy">{% endif %}</div>
+        <div class="ph">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(700) }}" alt="" loading="lazy">{% endif %}</div>
         <div class="news-hero-body">
           <span class="tag">{{ n.categoria or 'Noticias' }}</span>
           <h3>{{ n.titulo }}</h3>

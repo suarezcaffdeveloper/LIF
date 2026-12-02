@@ -146,7 +146,7 @@
     <div class="detalle-card">
 
         {% if noticia.imagen_url %}
-        <img src="{{ noticia.imagen_url }}" class="detalle-imagen" alt="{{ noticia.titulo }}">
+        <img src="{{ noticia.imagen_url | cdn(1200) }}" class="detalle-imagen" alt="{{ noticia.titulo }}">
         {% endif %}
 
         <div class="detalle-body">

@@ -16,3 +16,4 @@ openpyxl
 
 Pillow
 requests
+Flask-Compress

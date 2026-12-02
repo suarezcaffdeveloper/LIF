@@ -340,7 +340,7 @@
                             <td>
                                 <div class="team-cell">
                                     <span class="team-pos">{{ loop.index }}</span>
-                                    <img src="{{ fila.escudo_url }}" alt="">
+                                    <img loading="lazy" src="{{ fila.escudo_url | cdn(160) }}" alt="">
                                     <span class="team-name">{{ fila.nombre_equipo }}</span>
                                 </div>
                             </td>

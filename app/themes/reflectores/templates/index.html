@@ -207,7 +207,7 @@
     <div class="bento {{ 'una' if noticias | length == 1 }}">
       {% for n in noticias %}
       <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="post">
-        <div class="art">{% if n.imagen_url %}<img src="{{ n.imagen_url }}" alt="" loading="lazy">{% endif %}</div>
+        <div class="art">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(700) }}" alt="" loading="lazy">{% endif %}</div>
         <span class="go"><svg viewBox="0 0 16 16" fill="none" stroke="#fff" stroke-width="1.8"><path d="M3 8h10M9 4l4 4-4 4"/></svg></span>
         <small>{{ n.categoria or 'Noticias' }} · {{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</small>
         <h3>{{ n.titulo }}</h3>
