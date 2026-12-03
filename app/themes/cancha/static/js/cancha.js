@@ -93,18 +93,7 @@
     setInterval(tick, 1000);
   }
 
-  /* ───── Barra inferior del celular: marca la sección visible en el inicio ───── */
-  var secciones = $$('[data-dock]');
-  if (secciones.length && 'IntersectionObserver' in window) {
-    var dockLinks = $$('.dock a');
-    var obs = new IntersectionObserver(function (es) {
-      es.forEach(function (e) {
-        if (!e.isIntersecting) return;
-        dockLinks.forEach(function (a) { a.classList.toggle('on', a.dataset.dock === e.target.dataset.dock); });
-      });
-    }, { threshold: 0.35 });
-    secciones.forEach(function (s) { obs.observe(s); });
-  }
+  /* Barra inferior del celular: el marcado lo decide el servidor según la página (en el inicio siempre "Inicio"). */
 
   /* ───── Avisos que se cierran solos ───── */
   $$('.flash').forEach(function (f) {
