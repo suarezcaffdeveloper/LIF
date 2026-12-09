@@ -1,0 +1,124 @@
+{% extends "base.html" %}
+
+{% block title %}{{ club.nombre }} – Planteles | {{ liga.nombre_corto }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+/* Plantel del club: escudo al 30% a la izquierda, filtros y jugadores a la derecha. */
+.pl{display:flex;min-height:100vh;padding-top:64px}
+.pl-side{flex:0 0 30%;background:var(--negro);color:var(--crema);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:48px 32px;text-align:center}
+.pl-side-in{position:sticky;top:110px;display:flex;flex-direction:column;align-items:center;gap:22px}
+.pl-side-txt{display:flex;flex-direction:column;align-items:center;gap:10px}
+.pl-escudo{width:min(100%,240px);aspect-ratio:1;display:flex;align-items:center;justify-content:center}
+.pl-escudo img{max-width:100%;max-height:100%;object-fit:contain;filter:drop-shadow(0 12px 28px rgba(0,0,0,.5))}
+.pl-side h1{font-size:clamp(32px,3.4vw,52px);font-weight:700}
+.pl-loc{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:15px;letter-spacing:.16em;text-transform:uppercase;color:var(--azul-claro)}
+.pl-total{font-size:14px;color:rgba(244,239,230,.7)}
+.pl-back{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:14px;letter-spacing:.12em;text-transform:uppercase;color:rgba(244,239,230,.7);transition:color .2s}
+.pl-back:hover{color:#fff}
+.pl-main{flex:1;min-width:0;padding:48px clamp(20px,4vw,56px) 72px;display:flex;flex-direction:column;gap:28px}
+.pl-tools{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pl-chip{min-height:44px;padding:0 20px;border-radius:999px;border:1.5px solid var(--linea-fuerte);font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta);transition:background .2s,color .2s,border-color .2s}
+.pl-chip:hover{border-color:var(--negro)}
+.pl-chip[aria-selected="true"]{background:var(--negro);border-color:var(--negro);color:var(--crema)}
+.pl-chip b{font-weight:600;opacity:.65;margin-left:6px}
+.pl-buscar{margin-left:auto;min-height:44px;width:min(100%,240px);padding:0 18px;border-radius:999px;border:1.5px solid var(--linea-fuerte);background:var(--papel);font:inherit;font-size:15px;color:var(--tinta)}
+.pl-buscar::placeholder{color:var(--tinta-dim)}
+.pl-panel[hidden],.pl-j[hidden],.pl-vacio[hidden]{display:none}
+.pl-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.pl-j{display:flex;align-items:center;gap:16px;min-height:64px;padding:8px 20px 8px 8px;background:var(--papel);border:1px solid var(--linea);border-radius:999px;transition:border-color .2s,transform .2s}
+.pl-j:hover{border-color:var(--azul);transform:translateY(-2px)}
+.pl-av{flex:none;width:48px;height:48px;border-radius:50%;background:var(--negro);color:var(--crema);display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:18px;letter-spacing:.04em}
+.pl-nom{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;line-height:1.05;text-transform:uppercase;letter-spacing:.02em;color:var(--tinta)}
+.pl-nom small{display:block;font-family:'Barlow',sans-serif;font-weight:500;font-size:13px;letter-spacing:0;text-transform:none;color:var(--tinta-dim);margin-top:2px}
+.pl-vacio{padding:40px 0;color:var(--tinta-dim);border-top:1px solid var(--linea)}
+@media(max-width:899px){
+  .pl{flex-direction:column;padding-top:60px}
+  .pl-side{flex:none;flex-direction:row;justify-content:flex-start;text-align:left;padding:24px 20px;gap:20px}
+  .pl-side-in{position:static;flex-direction:row;gap:20px;align-items:center}
+  .pl-escudo{width:96px}
+  .pl-side-txt{display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+  .pl-side h1{font-size:30px}
+  .pl-main{padding:28px 20px 56px}
+}
+@media(max-width:640px){
+  .pl-lista{grid-template-columns:1fr}
+  .pl-buscar{margin-left:0;width:100%}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{%- set total = namespace(n=0) -%}
+{%- for cat in categorias %}{% set total.n = total.n + planteles[cat].jugadores|length %}{% endfor -%}
+<div class="pl">
+  <aside class="pl-side">
+    <div class="pl-side-in">
+      <div class="pl-escudo"><img src="{{ club.escudo_url | cdn(400) }}" alt="Escudo {{ club.nombre }}"></div>
+      <div class="pl-side-txt">
+        <h1>{{ club.nombre }}</h1>
+        {% if club.localidad %}<span class="pl-loc">{{ club.localidad }}</span>{% endif %}
+        <span class="pl-total">{{ total.n }} {{ 'jugador' if total.n == 1 else 'jugadores' }} en total</span>
+        <a href="{{ url_for('views.index') }}" class="pl-back">← Volver al inicio</a>
+      </div>
+    </div>
+  </aside>
+
+  <section class="pl-main" aria-label="Plantel de {{ club.nombre }}">
+    <div class="pl-tools">
+      <div class="pl-tools" role="tablist" aria-label="Categoría">
+        {% for cat in categorias %}
+        <button type="button" class="pl-chip" role="tab" data-target="pl-{{ cat }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ planteles[cat].label }}<b>{{ planteles[cat].jugadores|length }}</b></button>
+        {% endfor %}
+      </div>
+      <input type="search" class="pl-buscar" id="pl-buscar" placeholder="Buscar jugador" aria-label="Buscar jugador">
+    </div>
+
+    {% for cat in categorias %}
+    <div class="pl-panel" id="pl-{{ cat }}" role="tabpanel" {% if not loop.first %}hidden{% endif %}>
+      {% if planteles[cat].jugadores %}
+      <ul class="pl-lista">
+        {% for j in planteles[cat].jugadores %}
+        <li class="pl-j" data-nombre="{{ (j.apellido ~ ' ' ~ j.nombre)|lower }}">
+          <span class="pl-av" aria-hidden="true">{{ j.nombre[0] }}{{ j.apellido[0] }}</span>
+          <span class="pl-nom">{{ j.apellido }}<small>{{ j.nombre }}</small></span>
+        </li>
+        {% endfor %}
+      </ul>
+      <p class="pl-vacio" hidden>Ningún jugador coincide con la búsqueda.</p>
+      {% else %}
+      <p class="pl-vacio">Todavía no hay jugadores cargados en esta categoría.</p>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function(){
+  var chips=document.querySelectorAll('.pl-chip'), q=document.getElementById('pl-buscar');
+  function filtrar(){
+    var t=q.value.trim().toLowerCase();
+    document.querySelectorAll('.pl-panel').forEach(function(p){
+      var vacio=p.querySelector('.pl-vacio'), lista=p.querySelector('.pl-lista');
+      if(!lista) return;
+      var vis=0;
+      lista.querySelectorAll('.pl-j').forEach(function(li){
+        var ok=li.dataset.nombre.indexOf(t)!==-1; li.hidden=!ok; if(ok) vis++;
+      });
+      vacio.hidden=vis>0;
+    });
+  }
+  chips.forEach(function(c){
+    c.addEventListener('click',function(){
+      chips.forEach(function(x){x.setAttribute('aria-selected','false');});
+      c.setAttribute('aria-selected','true');
+      document.querySelectorAll('.pl-panel').forEach(function(p){p.hidden=(p.id!==c.dataset.target);});
+    });
+  });
+  q.addEventListener('input',filtrar);
+})();
+</script>
+{% endblock %}
