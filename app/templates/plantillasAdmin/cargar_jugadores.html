@@ -29,7 +29,7 @@
 
   <div class="ad-card">
     <div class="ad-card-head"><h2>Datos del jugador</h2></div>
-    <form class="ad-form" method="POST" action="{{ url_for('views.cargar_jugadores') }}">
+    <form class="ad-form" method="POST" action="{{ url_for('views.cargar_jugadores') }}" enctype="multipart/form-data">
       <div class="ad-cols-2">
         <div class="ad-field">
           <label for="numeroCarnet">Carnet Nº</label>
@@ -59,6 +59,12 @@
             {% endfor %}
           </select>
         </div>
+      </div>
+
+      <div class="ad-field" style="margin-top:16px">
+        <label for="foto">Foto (opcional)</label>
+        <input type="file" id="foto" name="foto" accept="image/png,image/jpeg,image/webp">
+        <small style="color:var(--muted)">JPG, PNG o WEBP, hasta 2 MB. Si no la cargás, el plantel muestra un avatar por defecto.</small>
       </div>
 
       <div class="ad-form-acciones">
@@ -141,6 +147,23 @@ document.addEventListener("DOMContentLoaded", () => {
     selectClub.addEventListener("change", actualizarCarnet);
 
     actualizarCarnet();
+
+    // Vista previa de la foto elegida
+    const inputFoto = document.getElementById("foto");
+    const carnetFoto = document.getElementById("carnetFoto");
+    const fotoPorDefecto = carnetFoto.getAttribute("src");
+    inputFoto.addEventListener("change", () => {
+        const f = inputFoto.files[0];
+        if (f) {
+            carnetFoto.src = URL.createObjectURL(f);
+            carnetFoto.style.objectFit = "cover";
+            carnetFoto.style.padding = "0";
+        } else {
+            carnetFoto.src = fotoPorDefecto;
+            carnetFoto.style.objectFit = "";
+            carnetFoto.style.padding = "";
+        }
+    });
 
     // Flash animation
     document.querySelectorAll(".flash-message").forEach(flash => {

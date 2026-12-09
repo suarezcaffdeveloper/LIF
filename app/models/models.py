@@ -115,6 +115,7 @@ class Jugador(db.Model):
     apellido = db.Column(db.String(100), nullable=False)
     fecha_nacimiento = db.Column(db.Date, nullable=True)
     club_id = db.Column(db.Integer, db.ForeignKey('club.id'), nullable=True)
+    foto_url = db.Column(db.String(300), nullable=True)  # opcional; sin foto se muestra un avatar por defecto
 
     creado_en = db.Column(db.DateTime, default=datetime.datetime.utcnow, nullable=False)
 

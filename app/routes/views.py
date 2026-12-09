@@ -1176,12 +1176,12 @@ def csrf_club(f):
     return wrapper
 
 
-def _validar_escudo(archivo):
+def _validar_escudo(archivo, que="escudo"):
     """Devuelve un mensaje de error si el archivo no es una imagen válida, o None."""
     if not archivo or not archivo.filename:
         return None
     if not allowed_file(archivo.filename):
-        return "El escudo debe ser una imagen JPG, PNG o WEBP."
+        return f"{'La' if que == 'foto' else 'El'} {que} debe ser una imagen JPG, PNG o WEBP."
     cabecera = archivo.stream.read(16)
     archivo.stream.seek(0, os.SEEK_END)
     tamano = archivo.stream.tell()
@@ -1192,19 +1192,19 @@ def _validar_escudo(archivo):
         or (cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WEBP")
     )
     if not es_imagen:
-        return "El archivo del escudo no es una imagen válida."
+        return f"El archivo {'de la foto' if que == 'foto' else 'del escudo'} no es una imagen válida."
     if tamano > ESCUDO_MAX_BYTES:
-        return "El escudo supera el máximo de 2 MB."
+        return f"{'La' if que == 'foto' else 'El'} {que} supera el máximo de 2 MB."
     return None
 
 
-def _subir_escudo(archivo):
-    """Sube el escudo a Cloudinary y devuelve su URL (None en demo o si falla)."""
+def _subir_escudo(archivo, carpeta="escudosclubes"):
+    """Sube una imagen a Cloudinary y devuelve su URL (None en demo, False si falla)."""
     if LIGA.demo:
         flash("En la demo no se guardan imágenes.", "info")
         return None
     try:
-        resultado = cloudinary.uploader.upload(archivo, folder="escudosclubes")
+        resultado = cloudinary.uploader.upload(archivo, folder=carpeta)
         return resultado.get("secure_url")
     except Exception:
         current_app.logger.exception("Falló la subida del escudo a Cloudinary")
@@ -1465,12 +1465,29 @@ def cargar_jugadores():
                     form_data=request.form
                 )
 
+        # Foto opcional: sin foto, el plantel muestra un avatar por defecto.
+        foto = request.files.get("foto")
+        foto_url = None
+        error_foto = _validar_escudo(foto, "foto")
+        if not error_foto and foto and foto.filename:
+            foto_url = _subir_escudo(foto, carpeta="fotosjugadores")
+            if foto_url is False:
+                error_foto = "No se pudo subir la foto. Intentá de nuevo."
+        if error_foto:
+            flash(error_foto, "danger")
+            return render_template(
+                "plantillasAdmin/cargar_jugadores.html",
+                clubes=clubes,
+                form_data=request.form
+            )
+
         nuevo_jugador = Jugador(
             numero_carnet=numero_carnet,
             nombre=nombre,
             apellido=apellido,
             fecha_nacimiento=fecha_nac,
-            club_id=club_id
+            club_id=club_id,
+            foto_url=foto_url
         )
 
         db.session.add(nuevo_jugador)

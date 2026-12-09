@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import avatar_jugador with context %}
 
 {% block title %}{{ club.nombre }} – Planteles | {{ liga.nombre_corto }}{% endblock %}
 
@@ -26,9 +27,9 @@
 .pl-buscar::placeholder{color:var(--tinta-dim)}
 .pl-panel[hidden],.pl-j[hidden],.pl-vacio[hidden]{display:none}
 .pl-lista{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
-.pl-j{display:flex;align-items:center;gap:16px;min-height:64px;padding:8px 20px 8px 8px;background:var(--papel);border:1px solid var(--linea);border-radius:999px;transition:border-color .2s,transform .2s}
+.pl-j{display:flex;align-items:center;gap:16px;min-height:72px;padding:8px 20px 8px 8px;background:var(--papel);border:1px solid var(--linea);border-radius:999px;transition:border-color .2s,transform .2s}
 .pl-j:hover{border-color:var(--azul);transform:translateY(-2px)}
-.pl-av{flex:none;width:48px;height:48px;border-radius:50%;background:var(--negro);color:var(--crema);display:flex;align-items:center;justify-content:center;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:18px;letter-spacing:.04em}
+.pl-av{flex:none;width:56px;height:56px;border-radius:50%;background:var(--crema-2);overflow:hidden;display:block}
 .pl-nom{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;line-height:1.05;text-transform:uppercase;letter-spacing:.02em;color:var(--tinta)}
 .pl-nom small{display:block;font-family:'Barlow',sans-serif;font-weight:500;font-size:13px;letter-spacing:0;text-transform:none;color:var(--tinta-dim);margin-top:2px}
 .pl-vacio{padding:40px 0;color:var(--tinta-dim);border-top:1px solid var(--linea)}
@@ -80,7 +81,7 @@
       <ul class="pl-lista">
         {% for j in planteles[cat].jugadores %}
         <li class="pl-j" data-nombre="{{ (j.apellido ~ ' ' ~ j.nombre)|lower }}">
-          <span class="pl-av" aria-hidden="true">{{ j.nombre[0] }}{{ j.apellido[0] }}</span>
+          <span class="pl-av">{{ avatar_jugador(j) }}</span>
           <span class="pl-nom">{{ j.apellido }}<small>{{ j.nombre }}</small></span>
         </li>
         {% endfor %}
