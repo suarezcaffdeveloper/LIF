@@ -30,6 +30,7 @@ import zipfile
 from slugify import slugify
 from werkzeug.security import check_password_hash, generate_password_hash
 from app.utils.rate_limit import LimitadorIntentos
+from app.utils.sanitizar import sanear_html
 
 views = Blueprint('views', __name__)
 
@@ -1233,12 +1234,18 @@ CLUB_LOCALIDAD_MAX = 120
 ESCUDO_MAX_BYTES = 2 * 1024 * 1024  # 2 MB
 
 
-def _validar_escudo(archivo, que="escudo"):
-    """Devuelve un mensaje de error si el archivo no es una imagen válida, o None."""
+def _validar_escudo(archivo, que="escudo", max_bytes=None):
+    """Devuelve un mensaje de error si el archivo no es una imagen válida, o None.
+
+    Comprueba extensión, firma real del archivo (PNG/JPEG/WEBP) y tamaño máximo.
+    """
+    max_bytes = max_bytes or ESCUDO_MAX_BYTES
     if not archivo or not archivo.filename:
         return None
+    femenino = que in ("foto", "imagen")
+    art = "La" if femenino else "El"
     if not allowed_file(archivo.filename):
-        return f"{'La' if que == 'foto' else 'El'} {que} debe ser una imagen JPG, PNG o WEBP."
+        return f"{art} {que} debe ser una imagen JPG, PNG o WEBP."
     cabecera = archivo.stream.read(16)
     archivo.stream.seek(0, os.SEEK_END)
     tamano = archivo.stream.tell()
@@ -1249,9 +1256,9 @@ def _validar_escudo(archivo, que="escudo"):
         or (cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WEBP")
     )
     if not es_imagen:
-        return f"El archivo {'de la foto' if que == 'foto' else 'del escudo'} no es una imagen válida."
-    if tamano > ESCUDO_MAX_BYTES:
-        return f"{'La' if que == 'foto' else 'El'} {que} supera el máximo de 2 MB."
+        return f"El archivo {'de la ' + que if femenino else 'del ' + que} no es una imagen válida."
+    if tamano > max_bytes:
+        return f"{art} {que} supera el máximo de {max_bytes // (1024 * 1024)} MB."
     return None
 
 
@@ -5358,67 +5365,60 @@ def allowed_file(filename):
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
+NOTICIA_TITULO_MAX = 300
+NOTICIA_CATEGORIA_MAX = 100
+NOTICIA_CONTENIDO_MAX = 50_000
+NOTICIA_IMAGEN_MAX_BYTES = 5 * 1024 * 1024
+
+
+def _slug_noticia_unico(titulo):
+    """Slug a partir del título, único en la tabla (títulos repetidos o sin letras no chocan)."""
+    base = slugify(titulo)[:170] or "noticia"
+    slug, n = base, 1
+    while Noticia.query.filter_by(slug=slug).first():
+        n += 1
+        slug = f"{base}-{n}"
+    return slug
+
+
 @views.route('/cargar_noticia', methods=['GET', 'POST'])
 @login_required
 def cargar_noticia():
 
-    if current_user.rol not in ["administrador", "periodista"]:
+    if (current_user.rol or "").lower().strip() not in ("administrador", "periodista"):
         flash("Acceso denegado.", "danger")
         return redirect(url_for("views.index"))
 
+    def _formulario(mensaje=None, categoria="danger"):
+        if mensaje:
+            flash(mensaje, categoria)
+        return render_template("plantillasAdmin/cargar_noticia.html", usuario=current_user,
+                               form_data=request.form)
+
     if request.method == "POST":
-        titulo = request.form.get("titulo")
-        contenido = request.form.get("contenido")
-        categoria = request.form.get("categoria")
+        titulo = " ".join((request.form.get("titulo") or "").split())
+        contenido = sanear_html(request.form.get("contenido") or "").strip()
+        categoria = " ".join((request.form.get("categoria") or "").split()) or None
+
+        if not titulo or not contenido:
+            return _formulario("El título y el contenido son obligatorios.")
+        if len(titulo) > NOTICIA_TITULO_MAX:
+            return _formulario(f"El título admite hasta {NOTICIA_TITULO_MAX} caracteres.")
+        if categoria and len(categoria) > NOTICIA_CATEGORIA_MAX:
+            return _formulario(f"La categoría admite hasta {NOTICIA_CATEGORIA_MAX} caracteres.")
+        if len(contenido) > NOTICIA_CONTENIDO_MAX:
+            return _formulario(f"El contenido admite hasta {NOTICIA_CONTENIDO_MAX} caracteres.")
 
         file = request.files.get("imagen")
+        error_imagen = _validar_escudo(file, "imagen", max_bytes=NOTICIA_IMAGEN_MAX_BYTES)
+        if error_imagen:
+            return _formulario(error_imagen)
+
         imagen_url = None
-
-        # ---------------------------
-        # SUBIDA DE IMAGEN A CLOUDINARY
-        # ---------------------------
-        if LIGA.demo and file and file.filename != "":
-            flash("En la demo no se guardan imágenes: la noticia se publicó sin foto.", "info")
-        elif file and file.filename != "" and allowed_file(file.filename):
-            try:
-                # Verificar que Cloudinary esté configurado
-                cloud_name = current_app.config.get('CLOUDINARY_CLOUD_NAME')
-                if not cloud_name:
-                    raise Exception("Cloudinary no está configurado. Verifica las variables de entorno: CLOUDINARY_CLOUD_NAME, CLOUDINARY_API_KEY, CLOUDINARY_API_SECRET")
-                
-                # 🔧 Leer el archivo directamente del stream
-                file.seek(0)  # Asegurar que estamos al inicio del stream
-                
-                upload_result = cloudinary.uploader.upload(
-                    file.stream,
-                    folder="noticias",
-                    resource_type="image",
-                    public_id=secure_filename(f"{slugify(titulo)}-{int(datetime.now().timestamp())}")
-                )
-                
-                imagen_url = upload_result.get("secure_url")
-                
-                if imagen_url:
-                    flash("✅ Imagen subida a Cloudinary correctamente", "success")
-                else:
-                    flash("❌ No se obtuvo URL de la imagen", "danger")
-                    imagen_url = None
-
-            except Exception as e:
-                db.session.rollback()
-                print(f"❌ ERROR Cloudinary: {str(e)}")
-                flash(f"❌ Error al subir la imagen: {str(e)}", "danger")
-                imagen_url = None
-
-        # Validar datos obligatorios
-        if not titulo or not contenido:
-            flash("❌ El título y contenido son obligatorios.", "danger")
-            return render_template(
-                "plantillasAdmin/cargar_noticia.html",
-                usuario=current_user
-            )
-
-        slug = slugify(titulo)
+        if file and file.filename:
+            imagen_url = _subir_escudo(file, carpeta="noticias")  # None en demo, False si falla
+            if imagen_url is False:
+                return _formulario("No se pudo subir la imagen. Intentá de nuevo.")
 
         try:
             noticia = Noticia(
@@ -5427,29 +5427,21 @@ def cargar_noticia():
                 categoria=categoria,
                 imagen_url=imagen_url,
                 id_autor=current_user.id_usuario,
-                slug=slug
+                slug=_slug_noticia_unico(titulo),
             )
-
             db.session.add(noticia)
             db.session.commit()
-
-            flash("📰 Noticia cargada correctamente.", "success")
-            return redirect(url_for("views.cargar_noticia"))
-        
-        except Exception as e:
+        except Exception:
             db.session.rollback()
-            print(f"❌ ERROR al guardar noticia: {str(e)}")
-            flash(f"❌ Error al guardar la noticia: {str(e)}", "danger")
-            return render_template(
-                "plantillasAdmin/cargar_noticia.html",
-                usuario=current_user
-            )
+            current_app.logger.exception("Error al guardar la noticia")
+            return _formulario("No se pudo guardar la noticia. Intentá de nuevo.")
 
-    return render_template(
-        "plantillasAdmin/cargar_noticia.html",
-        usuario=current_user
-    )
-    
+        flash("📰 Noticia cargada correctamente.", "success")
+        return redirect(url_for("views.cargar_noticia"))
+
+    return render_template("plantillasAdmin/cargar_noticia.html", usuario=current_user, form_data={})
+
+
 @views.route('/noticia/<int:noticia_id>')
 @cache_publico
 def noticia_detalle(noticia_id):

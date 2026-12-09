@@ -10,7 +10,7 @@
       <span class="etiq">{{ noticia.categoria or 'Noticias' }}</span>
       <h1>{{ noticia.titulo }}</h1>
       <div class="info">{{ noticia.fecha_publicacion.strftime('%d/%m/%Y') }}{% if noticia.autor and noticia.autor.nombre_completo %} · por {{ noticia.autor.nombre_completo }}{% endif %}</div>
-      <div class="texto">{{ noticia.contenido | safe }}</div>
+      <div class="texto">{{ noticia.contenido | sanear }}</div>
     </article>
   </div>
 </section>

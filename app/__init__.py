@@ -16,6 +16,7 @@ import cloudinary
 import cloudinary.uploader
 import cloudinary.api
 
+from .utils.sanitizar import sanear
 from .database.db import db, DEMO_BIND_KEY, DEMO_ROLE, is_demo_mode, set_demo_mode
 from .models.models import Usuario
 from .ligas import LIGA, FORMATO, PRODUCTO
@@ -105,6 +106,7 @@ def create_app():
     # -----------------------
     app.jinja_env.filters["youtube_id"] = youtube_id
     app.jinja_env.filters["cdn"] = cdn
+    app.jinja_env.filters["sanear"] = sanear
 
     # Tema visual: `TEMA` (variable de entorno) o el tema configurado en la liga.
     # Con DEMO_TEMAS=1 cada visita puede elegir tema y color (modo escaparate de la demo pública).

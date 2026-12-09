@@ -13,7 +13,7 @@
         <span>{{ noticia.fecha_publicacion.strftime('%d/%m/%Y') }}</span>
         {% if noticia.autor and noticia.autor.nombre_completo %}<span>·</span><span>por {{ noticia.autor.nombre_completo }}</span>{% endif %}
       </div>
-      <div class="body-text">{{ noticia.contenido | safe }}</div>
+      <div class="body-text">{{ noticia.contenido | sanear }}</div>
     </article>
   </div>
 </section>

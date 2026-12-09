@@ -10,17 +10,17 @@
 
         <div class="ad-field">
           <label for="titulo">Título</label>
-          <input type="text" id="titulo" name="titulo" placeholder="Ingrese el título de la noticia" required>
+          <input type="text" id="titulo" name="titulo" placeholder="Ingrese el título de la noticia" maxlength="300" value="{{ form_data.get('titulo', '') }}" required>
         </div>
 
         <div class="ad-field">
           <label for="contenido">Contenido</label>
-          <textarea id="contenido" name="contenido" placeholder="Escriba el contenido de la noticia..." rows="6" required></textarea>
+          <textarea id="contenido" name="contenido" placeholder="Escriba el contenido de la noticia..." rows="6" required>{{ form_data.get('contenido', '') }}</textarea>
         </div>
 
         <div class="ad-field">
           <label for="categoria">Categoría</label>
-          <input type="text" id="categoria" name="categoria" placeholder="Ej: Deportes, Noticias, Actualidad...">
+          <input type="text" id="categoria" name="categoria" placeholder="Ej: Deportes, Noticias, Actualidad..." maxlength="100" value="{{ form_data.get('categoria', '') }}">
         </div>
 
         <div class="ad-field">
