@@ -460,6 +460,13 @@ Los visitantes pueden consultar sin registrarse:
 - El rol del usuario se fija en `"usuario"` en el backend al registrarse, sin importar lo que envíe el formulario.
 - Los periodistas solo son creados por el administrador desde el panel.
 
+### Formularios y cargas del administrador
+- **CSRF global** (Flask-WTF): todo POST/PUT/DELETE exige token. En formularios: `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`. En `fetch`: el wrapper de `base_admin.html` agrega `X-CSRFToken` solo (token tomado del `<meta name="csrf-token">`). Sin token o con token vencido: 403.
+- **Validación de entradas** en cada panel (temporadas, jugadores, importación, asignación, fixture, estadísticas, playoff, noticias, videos, periodistas, capturas): enteros ASCII con rango, largos máximos, existencia de clubes/equipos/jugadores y datos incompletos con respuesta 4xx en vez de 500. Los errores internos se registran con `logger.exception` y nunca se muestran al usuario.
+- **Cargas de archivos**: imágenes (escudos, fotos y noticias) se validan por extensión, **firma real del archivo** (PNG/JPEG/WEBP) y tamaño (2 MB; 5 MB en noticias). El Excel/CSV de jugadores admite `.xlsx` y `.csv` de hasta 2 MB, 2000 filas y tope de descompresión, y la descarga de Google Sheets usa timeout. Hay además un tope global de 8 MB por request (`MAX_CONTENT_MB`).
+- **XSS**: el HTML de las noticias se sanea con **nh3** (lista blanca) al guardar y al mostrar (filtro `sanear`); los videos solo aceptan URLs de YouTube y se guardan en forma canónica (filtros `video_embed` y `video_enlace` en los temas); el JS del admin escapa con `escHtml` todo dato que entra por `innerHTML`.
+- **Cabeceras y cookies**: `nosniff`, `Referrer-Policy`, `frame-ancestors`/`X-Frame-Options` (no se aplican en modo escaparate, que se incrusta en un iframe), HSTS en producción y cookies `HttpOnly`/`SameSite=Lax` (`Secure` si existe `RENDER` o `COOKIE_SECURE=1`). La app no arranca sin `SECRET_KEY`.
+
 ### Otras protecciones
 - Contraseñas de periodistas generadas automáticamente con `secrets.choice` (no predecibles).
 - URLs de Cloudinary para imágenes (no se expone el sistema de archivos del servidor).
@@ -538,8 +545,8 @@ Mejoras coherentes identificadas a partir del análisis del proyecto actual:
 | **Notificaciones push / Telegram** | Alertas de resultados vía bot de Telegram usando n8n |
 | **Edición de resultados** | Corrección de resultados ya cargados con log de auditoría |
 | **Autenticación 2FA** | Segundo factor de autenticación para el rol administrador |
-| **Tests automatizados** | Ya hay tests de clubes en `tests/` (`pip install -r requirements-dev.txt` y `pytest`). Falta ampliarlos al resto del sistema |
-| **CSRF global** | Hecho (Etapa 0): `CSRFProtect` de Flask-WTF valida todo POST. Formularios: `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`; `fetch`: el wrapper de `base_admin.html` agrega `X-CSRFToken` solo |
+| **Tests automatizados** | Hechos para el panel de administración, login y seguridad transversal (`pip install -r requirements-dev.txt` y `pytest`). Faltan las vistas públicas (tabla, fixture, goleadores) |
+| **CSRF global** | Hecho: `CSRFProtect` de Flask-WTF valida todo POST (ver sección Seguridad) |
 | **Paginación** | Paginación en noticias, videos y listados largos |
 | **Exportación de datos** | Exportar tabla de posiciones y goleadores a PDF o Excel |
 | **Gestión de sanciones** | Módulo para registrar suspensiones por acumulación de tarjetas |

@@ -25,6 +25,7 @@ El menú lateral está en `base_admin.html`. El administrador ve todo; el period
 {% block content %}
 <div class="ad-card ad-card-form">
   <form class="ad-form" method="POST" action="{{ url_for('views.mi_ruta') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <div class="ad-field">
       <label for="nombre">Nombre</label>
       <input type="text" id="nombre" name="nombre" required>
@@ -44,6 +45,7 @@ La ruta tiene que usar `@admin_required` (o `@login_required` con `role_required
 ## Componentes
 
 - **Estructura:** `ad-card`, `ad-card-head`, `ad-grid` (`c-3`, `c-4`, `c-6`, `c-8`), `ad-cols-2`, `ad-cols-3`, `ad-stack`, `ad-row`.
+- **Seguridad:** todo `<form method="POST">` lleva el campo oculto `csrf_token` (ejemplo de arriba). Los `fetch` no-GET al mismo origen reciben `X-CSRFToken` automáticamente desde `base_admin.html`. Si armás HTML con `innerHTML`, pasá todo dato del servidor por `escHtml(...)` (o usá `textContent`); `tests/test_xss_admin.py` falla si no.
 - **Formularios:** `ad-form` da estilo a los `input`, `select` y `textarea` de adentro; `ad-field` agrupa etiqueta y campo; `ad-hint` es la ayuda; `ad-check` y `ad-switch` para casillas e interruptores; `ad-form-acciones` para los botones al pie.
 - **Botones:** `ad-btn`, `ad-btn-primario` (amarillo), `ad-btn-peligro`, `ad-btn-fantasma`, `ad-btn-sm`, `ad-btn-block`.
 - **Datos:** `ad-tabla-wrap` + `ad-tabla`, `ad-badge` (`-ok`, `-warn`, `-danger`, `-info`), `ad-tabs`, `ad-chip`.
