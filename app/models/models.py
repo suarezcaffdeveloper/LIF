@@ -226,6 +226,9 @@ class Usuario(db.Model):
     es_demo = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
     telefono = db.Column(db.String(50), nullable=True)
     fecha_registro = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
+    # False = dado de baja (p. ej. un periodista que ya no publica): no puede
+    # iniciar sesión ni publicar, pero su contenido se conserva.
+    activo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
     noticias = db.relationship('Noticia', back_populates='autor', lazy='select', cascade='all, delete-orphan')
     videos = db.relationship('Video', back_populates='autor', lazy='select', cascade='all, delete-orphan')
@@ -243,7 +246,7 @@ class Usuario(db.Model):
 
     @property
     def is_active(self):
-        return True
+        return bool(self.activo)
 
     @property
     def is_authenticated(self):

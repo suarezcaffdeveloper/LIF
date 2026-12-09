@@ -371,7 +371,11 @@ def create_app():
 
     @login_manager.user_loader
     def load_user(user_id):
-        return Usuario.query.get(int(user_id))
+        usuario = Usuario.query.get(int(user_id))
+        # Una cuenta dada de baja pierde también las sesiones que ya tenía abiertas.
+        if usuario is not None and not usuario.activo:
+            return None
+        return usuario
 
     # -----------------------
     # MAIL (usar variables de entorno)

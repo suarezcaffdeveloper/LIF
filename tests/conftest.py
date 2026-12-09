@@ -45,9 +45,9 @@ def cliente(app):
     return app.test_client()
 
 
-def _crear_usuario(app, email, rol):
+def _crear_usuario(app, email, rol, activo=True):
     with app.app_context():
-        u = Usuario(nombre_completo=email, email=email, rol=rol)
+        u = Usuario(nombre_completo=email, email=email, rol=rol, activo=activo)
         u.set_password("clave-segura-123")
         db.session.add(u)
         db.session.commit()
