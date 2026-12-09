@@ -198,6 +198,7 @@ def club_plantel(club_id):
     for cat in CATEGORIAS:
         equipo = Equipo.query.filter(
             Equipo.club_id == club_id,
+            Equipo.activo.is_(True),
             func.lower(Equipo.categoria) == cat
         ).first()
         if equipo:
@@ -646,7 +647,7 @@ def recalcular_tabla_posiciones(categoria):
     equipos = (
         db.session.query(Equipo)
         .join(Club, Equipo.club_id == Club.id)
-        .filter(func.lower(Equipo.categoria) == categoria, Club.activo.is_(True))
+        .filter(func.lower(Equipo.categoria) == categoria, Club.activo.is_(True), Equipo.activo.is_(True))
         .all()
     )
 
@@ -1337,60 +1338,105 @@ def alta_club(club_id):
     return redirect(url_for("views.cargar_clubes"))
 
 
-#-------------------------CARGAR EQUIPOS-----------------------#    
+#-------------------------EQUIPOS (alta, baja/alta por categoría)-----------------------#
+# Los equipos no se eliminan: se dan de baja (activo=False) cuando el club no presenta esa
+# categoría en la temporada, y se reactivan después conservando jugadores e historial.
+CATEGORIAS_EQUIPO = ["Primera", "Reserva", "Quinta", "Sexta", "Septima"]
+CATEGORIAS_EQUIPO_LABEL = {"Septima": "Séptima"}
+
+
+def _clubes_con_equipos():
+    clubes = (
+        Club.query.filter(Club.activo.is_(True))
+        .order_by(func.lower(Club.nombre))
+        .all()
+    )
+    orden = {c: i for i, c in enumerate(CATEGORIAS_EQUIPO)}
+    return [
+        (club, sorted(club.equipos, key=lambda e: orden.get(e.categoria, 99)))
+        for club in clubes
+    ]
+
+
 @views.route("/cargar_equipos", methods=["GET", "POST"])
 @admin_required
 def cargar_equipos():
-
-    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre.asc()).all()
-
     if request.method == "POST":
+        return _alta_equipo()
 
-        try:
-            club_id = int(request.form.get("club_id"))
-        except (TypeError, ValueError):
-            flash("Club inválido.", "danger")
-            return redirect(url_for("views.cargar_equipos"))
-
-        categoria = request.form.get("categoria")
-
-        if not categoria:
-            flash("Debe seleccionar una categoría.", "danger")
-            return redirect(url_for("views.cargar_equipos"))
-
-        # Verificar club
-        club = Club.query.get(club_id)
-        if not club or not club.activo:
-            flash("El club seleccionado no existe o está dado de baja.", "danger")
-            return redirect(url_for("views.cargar_equipos"))
-
-        # Validar duplicado
-        existe = Equipo.query.filter_by(club_id=club_id, categoria=categoria).first()
-        if existe:
-            flash(f"La categoría {categoria} ya está cargada para este club.", "warning")
-            return redirect(url_for("views.cargar_equipos"))
-
-        # Crear equipo
-        nuevo_equipo = Equipo(club_id=club_id, categoria=categoria)
-
-        db.session.add(nuevo_equipo)
-        db.session.commit()
-
-        flash("Equipo cargado correctamente.", "success")
-
-        # 👇 En vez de redirect, renderizamos manteniendo el club seleccionado
-        return render_template(
-            "plantillasAdmin/cargar_equipos.html",
-            clubes=clubes,
-            club_seleccionado=club_id
-        )
-
-    # GET normal
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(func.lower(Club.nombre)).all()
     return render_template(
         "plantillasAdmin/cargar_equipos.html",
         clubes=clubes,
-        club_seleccionado=None
+        clubes_equipos=_clubes_con_equipos(),
+        categorias=CATEGORIAS_EQUIPO,
+        labels=CATEGORIAS_EQUIPO_LABEL,
+        club_seleccionado=request.args.get("club", type=int),
+        csrf_token=_csrf_token_club(),
     )
+
+
+@csrf_club
+def _alta_equipo():
+    try:
+        club_id = int(request.form.get("club_id"))
+    except (TypeError, ValueError):
+        flash("Club inválido.", "danger")
+        return redirect(url_for("views.cargar_equipos"))
+
+    categoria = request.form.get("categoria")
+    if categoria not in CATEGORIAS_EQUIPO:
+        flash("Debe seleccionar una categoría válida.", "danger")
+        return redirect(url_for("views.cargar_equipos", club=club_id))
+
+    club = Club.query.get(club_id)
+    if not club or not club.activo:
+        flash("El club seleccionado no existe o está dado de baja.", "danger")
+        return redirect(url_for("views.cargar_equipos"))
+
+    existe = Equipo.query.filter_by(club_id=club_id, categoria=categoria).first()
+    if existe:
+        if not existe.activo:
+            flash(f"{club.nombre} ya tiene {categoria}, pero está dada de baja. Reactivala desde la tabla.", "warning")
+        else:
+            flash(f"La categoría {categoria} ya está cargada para este club.", "warning")
+        return redirect(url_for("views.cargar_equipos", club=club_id))
+
+    db.session.add(Equipo(club_id=club_id, categoria=categoria))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash(f"La categoría {categoria} ya está cargada para este club.", "warning")
+        return redirect(url_for("views.cargar_equipos", club=club_id))
+
+    flash("Equipo cargado correctamente.", "success")
+    return redirect(url_for("views.cargar_equipos", club=club_id))
+
+
+def _cambiar_estado_equipo(equipo_id, activo):
+    equipo = Equipo.query.get_or_404(equipo_id)
+    equipo.activo = activo
+    db.session.commit()
+    if activo:
+        flash(f"{equipo.club.nombre} · {equipo.categoria} fue dado de alta nuevamente.", "success")
+    else:
+        flash(f"{equipo.club.nombre} · {equipo.categoria} fue dado de baja. Su historial se conserva.", "success")
+    return redirect(url_for("views.cargar_equipos"))
+
+
+@views.route("/equipos/<int:equipo_id>/baja", methods=["POST"])
+@admin_required
+@csrf_club
+def baja_equipo(equipo_id):
+    return _cambiar_estado_equipo(equipo_id, False)
+
+
+@views.route("/equipos/<int:equipo_id>/alta", methods=["POST"])
+@admin_required
+@csrf_club
+def alta_equipo(equipo_id):
+    return _cambiar_estado_equipo(equipo_id, True)
 
 
 @views.route("/categorias_cargadas/<int:club_id>")
@@ -1675,7 +1721,7 @@ def importar_jugadores_excel():
 def obtener_datos_club(club_id):
 
     jugadores = Jugador.query.filter_by(club_id=club_id).order_by(Jugador.apellido).all()
-    equipos = Equipo.query.filter_by(club_id=club_id).order_by(Equipo.categoria).all()
+    equipos = Equipo.query.filter_by(club_id=club_id, activo=True).order_by(Equipo.categoria).all()
 
     return jsonify({
         "jugadores": [
@@ -1818,6 +1864,7 @@ def cargar_fixture_mayores_view():
         .filter(
             func.lower(func.trim(Equipo.categoria)).in_(["primera", "reserva"]),
             Club.activo.is_(True),
+            Equipo.activo.is_(True),
         )
         .all()
     )
@@ -1832,7 +1879,7 @@ def cargar_fixture_mayores_view():
     # =========================
     total_equipos = (
         Equipo.query.join(Club, Equipo.club_id == Club.id)
-        .filter(func.lower(func.trim(Equipo.categoria)) == "primera", Club.activo.is_(True))
+        .filter(func.lower(func.trim(Equipo.categoria)) == "primera", Club.activo.is_(True), Equipo.activo.is_(True))
         .count()
     )
     jornadas_disponibles = []
@@ -1923,10 +1970,12 @@ def guardar_partido_mayores():
             # Traer equipos de cada club para la categoría
             eq_local = Equipo.query.filter(
                 Equipo.club_id == local_id,
+                Equipo.activo.is_(True),
                 func.lower(func.trim(Equipo.categoria)) == cat
             ).first()
             eq_visit = Equipo.query.filter(
                 Equipo.club_id == visitante_id,
+                Equipo.activo.is_(True),
                 func.lower(func.trim(Equipo.categoria)) == cat
             ).first()
 
@@ -2147,12 +2196,12 @@ def generar_fixture_automatico_mayores():
         ids_primera = {
             e.club_id for e in
             Equipo.query.join(Club, Equipo.club_id == Club.id)
-            .filter(func.lower(func.trim(Equipo.categoria)) == 'primera', Club.activo.is_(True)).all()
+            .filter(func.lower(func.trim(Equipo.categoria)) == 'primera', Club.activo.is_(True), Equipo.activo.is_(True)).all()
         }
         ids_reserva = {
             e.club_id for e in
             Equipo.query.join(Club, Equipo.club_id == Club.id)
-            .filter(func.lower(func.trim(Equipo.categoria)) == 'reserva', Club.activo.is_(True)).all()
+            .filter(func.lower(func.trim(Equipo.categoria)) == 'reserva', Club.activo.is_(True), Equipo.activo.is_(True)).all()
         }
         club_ids_validos = list(ids_primera & ids_reserva)
 
@@ -2198,10 +2247,12 @@ def generar_fixture_automatico_mayores():
                 for cat in categorias:
                     eq_local = Equipo.query.filter(
                         Equipo.club_id == local_club_id,
+                        Equipo.activo.is_(True),
                         func.lower(func.trim(Equipo.categoria)) == cat
                     ).first()
                     eq_visit = Equipo.query.filter(
                         Equipo.club_id == visita_club_id,
+                        Equipo.activo.is_(True),
                         func.lower(func.trim(Equipo.categoria)) == cat
                     ).first()
 
@@ -2442,8 +2493,8 @@ def guardar_partido_inferiores():
         # =========================
         categorias_validas = {c.lower() for c in CATEGORIAS_INFERIORES}
 
-        equipos_local = Equipo.query.filter_by(club_id=local_id).all()
-        equipos_visit = Equipo.query.filter_by(club_id=visitante_id).all()
+        equipos_local = Equipo.query.filter_by(club_id=local_id, activo=True).all()
+        equipos_visit = Equipo.query.filter_by(club_id=visitante_id, activo=True).all()
 
         categorias_local = {
             e.categoria.lower(): e
@@ -2586,7 +2637,8 @@ def generar_fixture_automatico_inferiores():
         # ── Mapear clubes → equipos de inferiores ─────────────────────────
         CATS_INF = ['quinta', 'sexta', 'septima']
         equipos_inf = Equipo.query.filter(
-            func.lower(func.trim(Equipo.categoria)).in_(CATS_INF)
+            func.lower(func.trim(Equipo.categoria)).in_(CATS_INF),
+            Equipo.activo.is_(True),
         ).all()
 
         club_cats = {}  # {club_id: {cat: equipo}}
@@ -3133,8 +3185,8 @@ def info_cruce_playoff(cruce_id, categoria, ida_vuelta):
         local_club_id = partido.equipo_local.club_id
         visitante_club_id = partido.equipo_visitante.club_id
         
-        equipos_local = Equipo.query.filter_by(club_id=local_club_id).all()
-        equipos_visitante = Equipo.query.filter_by(club_id=visitante_club_id).all()
+        equipos_local = Equipo.query.filter_by(club_id=local_club_id, activo=True).all()
+        equipos_visitante = Equipo.query.filter_by(club_id=visitante_club_id, activo=True).all()
         
         ids_equipos_local = [e.id for e in equipos_local]
         ids_equipos_visitante = [e.id for e in equipos_visitante]
@@ -3253,8 +3305,8 @@ def info_cruce(cruce_id):
         local_club_id = partido_base.equipo_local.club_id
         visitante_club_id = partido_base.equipo_visitante.club_id
 
-        equipos_local = Equipo.query.filter_by(club_id=local_club_id).all()
-        equipos_visitante = Equipo.query.filter_by(club_id=visitante_club_id).all()
+        equipos_local = Equipo.query.filter_by(club_id=local_club_id, activo=True).all()
+        equipos_visitante = Equipo.query.filter_by(club_id=visitante_club_id, activo=True).all()
 
         ids_equipos_local = [e.id for e in equipos_local]
         ids_equipos_visitante = [e.id for e in equipos_visitante]

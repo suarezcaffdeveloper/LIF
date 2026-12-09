@@ -1,11 +1,23 @@
 {% extends "admin/base_admin.html" %}
 {% block title %}Cargar equipos{% endblock %}
 {% block page_title %}Cargar equipos{% endblock %}
-{% block page_sub %}Un equipo por categoría de cada club.{% endblock %}
+{% block page_sub %}Un equipo por categoría de cada club. Dalo de baja cuando el club no presente esa categoría en la temporada.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .eq-nombre { font-weight: 600; white-space: nowrap; }
+  .eq-lista { display: flex; flex-wrap: wrap; gap: 8px; }
+  .eq-item { display: flex; align-items: center; gap: 8px; padding: 6px 6px 6px 12px; border: 1px solid var(--border, rgba(128,128,128,.25)); border-radius: 10px; background: var(--surface-2); }
+  .eq-item.eq-baja .eq-cat { opacity: .55; text-decoration: line-through; }
+  .eq-cat { font-weight: 600; font-size: 14px; }
+  .eq-vacio { color: var(--muted); font-size: 14px; }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="ad-card">
       <form class="ad-form" method="POST" action="{{ url_for('views.cargar_equipos') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
         <div class="ad-field">
           <label for="club_id">Club</label>
@@ -24,11 +36,9 @@
           <label for="categoria">Categoría</label>
           <select id="categoria" name="categoria" required>
             <option value="">Seleccione la categoría...</option>
-            <option value="Primera">Primera</option>
-            <option value="Reserva">Reserva</option>
-            <option value="Quinta">Quinta</option>
-            <option value="Sexta">Sexta</option>
-            <option value="Septima">Séptima</option>
+            {% for cat in categorias %}
+              <option value="{{ cat }}">{{ labels.get(cat, cat) }}</option>
+            {% endfor %}
           </select>
         </div>
 
@@ -38,6 +48,57 @@
 
       </form>
     </div>
+
+<div class="ad-card">
+  <div class="ad-card-head">
+    <div>
+      <h2>Equipos por club</h2>
+      <p>Un equipo dado de baja se oculta en la web y no entra en fixtures nuevos, pero conserva sus jugadores e historial. Podés reactivarlo cuando quieras.</p>
+    </div>
+  </div>
+
+  {% if clubes_equipos %}
+  <div class="ad-tabla-wrap">
+    <table class="ad-tabla">
+      <thead><tr><th>Club</th><th>Categorías</th></tr></thead>
+      <tbody>
+        {% for club, equipos in clubes_equipos %}
+        <tr>
+          <td class="eq-nombre">{{ club.nombre }}</td>
+          <td>
+            {% if equipos %}
+            <div class="eq-lista">
+              {% for e in equipos %}
+              <div class="eq-item {{ '' if e.activo else 'eq-baja' }}">
+                <span class="eq-cat">{{ labels.get(e.categoria, e.categoria) }}</span>
+                {% if e.activo %}<span class="ad-badge ad-badge-ok">Activo</span>{% else %}<span class="ad-badge ad-badge-danger">De baja</span>{% endif %}
+                <form method="POST" class="js-estado"
+                      action="{{ url_for('views.baja_equipo' if e.activo else 'views.alta_equipo', equipo_id=e.id) }}"
+                      data-accion="{{ 'baja' if e.activo else 'alta' }}"
+                      data-nombre="{{ club.nombre }} · {{ labels.get(e.categoria, e.categoria) }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  {% if e.activo %}
+                    <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Dar de baja</button>
+                  {% else %}
+                    <button type="submit" class="ad-btn ad-btn-sm ad-btn-primario">Dar de alta</button>
+                  {% endif %}
+                </form>
+              </div>
+              {% endfor %}
+            </div>
+            {% else %}
+              <span class="eq-vacio">Sin equipos cargados</span>
+            {% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="ad-vacio"><strong>Todavía no hay clubes activos</strong>Cargá clubes primero desde Clubes.</div>
+  {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}
@@ -73,6 +134,25 @@
       if (clubSelect.value) {
         filtrarCategorias(clubSelect.value);
       }
+
+      // Baja / alta: siempre con cartel de confirmación
+      document.querySelectorAll(".js-estado").forEach(function (form) {
+        form.addEventListener("submit", function (e) {
+          if (form.dataset.confirmado === "1") return;
+          e.preventDefault();
+          var baja = form.dataset.accion === "baja";
+          window.ElTablonAdmin.confirmar({
+            titulo: baja ? "¿Dar de baja este equipo?" : "¿Dar de alta este equipo?",
+            texto: baja
+              ? "«" + form.dataset.nombre + "» dejará de mostrarse en la web y no entrará en fixtures nuevos. Sus jugadores e historial no se borran y podés darlo de alta cuando quieras."
+              : "«" + form.dataset.nombre + "» volverá a mostrarse en la web y a estar disponible en los fixtures.",
+            aceptar: baja ? "Dar de baja" : "Dar de alta",
+            peligro: baja
+          }).then(function (ok) {
+            if (ok) { form.dataset.confirmado = "1"; form.submit(); }
+          });
+        });
+      });
 
       // Flash animations
       const flashes = document.querySelectorAll(".flash-message");

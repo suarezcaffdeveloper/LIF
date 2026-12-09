@@ -27,6 +27,8 @@ class Equipo(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     club_id = db.Column(db.Integer, db.ForeignKey('club.id'), nullable=False)
     categoria = db.Column(db.String(50), nullable=False)
+    # False = dado de baja (el club no presenta esta categoría esta temporada): se oculta y no entra en fixtures nuevos
+    activo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
     club = db.relationship('Club', back_populates='equipos', lazy='joined')
     jugadores = db.relationship(
