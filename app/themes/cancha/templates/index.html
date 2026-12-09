@@ -71,10 +71,10 @@
 <section class="s" id="resultados" data-dock="resultados">
   <div class="wrap">
     <div class="s-title">
-      <h2>La <em>fecha</em></h2>
+      <h2>Resultados de la <em>última fecha</em>{% if cats and cats[0].jornada %} <span class="fecha-act">Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span></span>{% endif %}</h2>
       {% if cats %}
       <div class="seg" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>

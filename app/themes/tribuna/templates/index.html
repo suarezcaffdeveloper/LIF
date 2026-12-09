@@ -53,12 +53,12 @@
     <header class="s-head rv">
       <div>
         <span class="kicker">01 — En juego<span class="eq" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span></span>
-        <h2>La <em>fecha</em></h2>
-        {% if con_partidos %}<p class="s-sub">Fecha {{ con_partidos[0].jornada }} de la temporada</p>{% endif %}
+        <h2>Resultados de la <em>última fecha</em></h2>
+        {% if cats and cats[0].jornada %}<p class="s-sub">Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span></p>{% endif %}
       </div>
       {% if cats %}
       <div class="tabs" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </header>

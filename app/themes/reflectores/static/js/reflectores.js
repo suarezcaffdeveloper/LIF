@@ -179,3 +179,12 @@
     vpw.addEventListener('input', check);
   }
 })();
+
+/* Título del inicio: muestra el número de la última fecha jugada de la categoría activa */
+(function () {
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('[data-group="fixture"] button[data-jornada], [data-group="fecha"] button[data-jornada]');
+    if (!b || !b.dataset.jornada) return;
+    document.querySelectorAll('[data-fecha-actual]').forEach(function (el) { el.textContent = b.dataset.jornada; });
+  });
+})();

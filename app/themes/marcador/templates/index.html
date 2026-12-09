@@ -64,10 +64,10 @@
 <section class="sec" id="fecha">
   <div class="wrap">
     <div class="sec-head">
-      <div><h2>La fecha</h2>{% if cats and cats[0].jornada %}<p>Resultados y próximos partidos de cada categoría</p>{% endif %}</div>
+      <div><h2>Resultados de la última fecha</h2>{% if cats and cats[0].jornada %}<p>Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span> · Resultados y próximos partidos de cada categoría</p>{% endif %}</div>
       {% if cats %}
       <div class="tabs" data-group="fecha" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>

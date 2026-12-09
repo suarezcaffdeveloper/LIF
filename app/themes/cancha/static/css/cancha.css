@@ -422,3 +422,5 @@ footer.f{background:var(--pitch-900);color:#fff;padding:20px 0 50px;margin-top:4
 .f-in p{color:rgba(255,255,255,.6);font-size:13.5px}
 
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}html{scroll-behavior:auto}}
+
+.fecha-act{display:inline-block;margin-left:.4em;font-size:.55em;font-weight:600;opacity:.6;white-space:nowrap;vertical-align:middle}

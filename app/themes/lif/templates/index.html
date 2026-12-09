@@ -146,12 +146,12 @@
   <div class="wrap">
     <header class="s-head rv">
       <div>
-        <span class="eyebrow">Resultados</span>
-        <h2>La fecha{% if con_partidos %} <em>{{ con_partidos[0].jornada }}</em>{% endif %}</h2>
+        <span class="eyebrow">Resultados de la última fecha</span>
+        <h2>{% if cats and cats[0].jornada %}Fecha <em data-fecha-actual>{{ cats[0].jornada }}</em>{% else %}La fecha{% endif %}</h2>
       </div>
       {% if cats %}
       <div class="tabs" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </header>
