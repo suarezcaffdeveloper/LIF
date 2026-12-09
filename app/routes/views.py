@@ -4134,10 +4134,15 @@ def info_cruce_inferiores(id_representativo):
 @views.route('/get_partidos_cruce_inferiores', methods=['POST'])
 @admin_required
 def get_partidos_cruce_inferiores():
-    data = request.get_json()
-    jornada = data.get("jornada")
-    local_club_id = data.get("local")
-    visitante_club_id = data.get("visitante")
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        return jsonify({"success": False, "message": "Datos inválidos."}), 400
+    try:
+        jornada = _entero_positivo(data.get("jornada"), JORNADA_MAX)
+        local_club_id = _entero_positivo(data.get("local"))
+        visitante_club_id = _entero_positivo(data.get("visitante"))
+    except ValueError:
+        return jsonify({"success": False, "message": "Jornada o clubes inválidos."}), 400
     categorias = ["quinta", "sexta", "septima"]
 
     try:
@@ -4180,9 +4185,9 @@ def get_partidos_cruce_inferiores():
 
         return jsonify(respuesta)
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR get_partidos_cruce_inferiores:", e)
+        current_app.logger.exception("Error en get_partidos_cruce_inferiores")
         return jsonify({"success": False, "message": "Error interno"}), 500
 
 
@@ -5002,8 +5007,8 @@ def jornadas_disponibles():
 @admin_required
 def crear_partido_playoff():
     try:
-        data = request.get_json()
-        if not data:
+        data = request.get_json(silent=True)
+        if not isinstance(data, dict) or not data:
             return jsonify(success=False, message="JSON inválido"), 400
 
         # ============== CAMPOS OBLIGATORIOS ==============
@@ -5011,6 +5016,24 @@ def crear_partido_playoff():
         for campo in required:
             if not data.get(campo):
                 return jsonify(success=False, message=f"Falta el campo obligatorio: {campo}"), 400
+
+        # ============== TIPOS Y RANGOS ==============
+        try:
+            data["torneo_id"] = _entero_positivo(data["torneo_id"])
+            data["club_local_id"] = _entero_positivo(data["club_local_id"])
+            data["club_visitante_id"] = _entero_positivo(data["club_visitante_id"])
+            if data.get("fase_id"):
+                data["fase_id"] = _entero_positivo(data["fase_id"])
+            data["jornada"] = _entero_positivo(data.get("jornada") or 1, 2)
+        except ValueError:
+            return jsonify(success=False, message="Torneo, fase, clubes o jornada inválidos"), 400
+        if not isinstance(data["categoria"], str) or not isinstance(data.get("fase_nombre") or "", str):
+            return jsonify(success=False, message="Categoría o fase inválidas"), 400
+        if data.get("ida_vuelta") is not None and not isinstance(data["ida_vuelta"], (bool, str)):
+            return jsonify(success=False, message="ida_vuelta inválido"), 400
+        for campo_fecha in ("fecha_partido", "hora_partido"):
+            if data.get(campo_fecha) is not None and not isinstance(data[campo_fecha], str):
+                return jsonify(success=False, message=f"{campo_fecha} inválido"), 400
 
         # ============== NORMALIZAR CATEGORÍA ==============
         categoria = data["categoria"].lower().strip()
@@ -5023,12 +5046,12 @@ def crear_partido_playoff():
 
         # ============== TORNEO Y FASE ==============
         torneo = Torneo.query.get(data["torneo_id"])
-        # Validar que el torneo pertenezca a la temporada activa
-        temporada_activa = Temporada.query.filter_by(activa=True).first()
-        if torneo.temporada_id != temporada_activa.id:
-            return jsonify(success=False, message="El torneo no pertenece a la temporada activa"), 400
         if not torneo:
             return jsonify(success=False, message="Torneo inexistente"), 404
+        # Validar que el torneo pertenezca a la temporada activa
+        temporada_activa = Temporada.query.filter_by(activa=True).first()
+        if not temporada_activa or torneo.temporada_id != temporada_activa.id:
+            return jsonify(success=False, message="El torneo no pertenece a la temporada activa"), 400
 
         # Permitir que el frontend envíe fase_nombre o fase_id
         fase = None
@@ -5050,8 +5073,8 @@ def crear_partido_playoff():
             return jsonify(success=False, message="Debe especificar fase_nombre o fase_id"), 400
 
         # ============== JORNADA ==============
-        jornada = int(data.get("jornada", 1))
-        
+        jornada = data["jornada"]
+
         # ============== DETERMINAR SI ES IDA Y VUELTA ==============
         # Si el frontend envía ida_vuelta, usamos ese valor; si no, usamos el de la fase
         ida_vuelta = data.get("ida_vuelta", fase.ida_vuelta)
@@ -5193,8 +5216,8 @@ def crear_partido_playoff():
         partidos_msg = f"{len(partidos_creados)} partido(s)" if len(partidos_creados) > 1 else "Partido"
         return jsonify(success=True, message=f"{partidos_msg} creado(s) correctamente", ids=[p.id for p in partidos_creados])
     
-    except Exception as e:
-        print("ERROR crear_partido_playoff:", e)
+    except Exception:
+        current_app.logger.exception("Error en crear_partido_playoff")
         db.session.rollback()
         return jsonify(success=False, message="Error interno del servidor"), 500
 
