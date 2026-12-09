@@ -271,20 +271,25 @@ def administrar_temporadas_view():
         torneos=torneos
     )
 
+TEMPORADA_MIN, TEMPORADA_MAX = 2000, 2100
+
+
 @views.route('/admin/temporadas', methods=['POST'])
 @admin_required
 def crear_temporada():
-    nombre = request.form.get("nombre")
+    nombre = (request.form.get("nombre") or "").strip()
 
-    if not nombre or not nombre.isdigit():
-        flash("Nombre de temporada inválido.", "danger")
+    # Solo un año de 4 dígitos ASCII en un rango razonable (isdigit() también acepta
+    # caracteres como "²" o "٣", que luego rompen int()).
+    if not (nombre.isascii() and nombre.isdigit() and len(nombre) == 4
+            and TEMPORADA_MIN <= int(nombre) <= TEMPORADA_MAX):
+        flash(f"Ingresá un año válido entre {TEMPORADA_MIN} y {TEMPORADA_MAX}.", "danger")
         return redirect(url_for("views.administrar_temporadas_view"))
-    
-    if nombre in [t.nombre for t in Temporada.query.all()]:
+
+    if Temporada.query.filter_by(nombre=nombre).first():
         flash("Ya existe una temporada con ese nombre.", "danger")
         return redirect(url_for("views.administrar_temporadas_view"))
 
-    # Convertir a int
     nombre_int = int(nombre)
 
     # Desactivar TODAS las temporadas y torneos anteriores (garantía global)
@@ -346,6 +351,12 @@ def activar_temporada(temporada_id):
 def activar_torneo(torneo_id):
 
     torneo = Torneo.query.get_or_404(torneo_id)
+
+    # Solo se puede activar un torneo de la temporada activa (si no, quedarían activos
+    # una temporada y un torneo de otra).
+    if not torneo.temporada.activa:
+        flash("Ese torneo no pertenece a la temporada activa. Activá primero su temporada.", "danger")
+        return redirect(url_for("views.administrar_temporadas_view"))
 
     # Desactivar TODOS los torneos de cualquier temporada
     Torneo.query.filter_by(activo=True).update({"activo": False})
