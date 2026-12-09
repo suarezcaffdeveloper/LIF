@@ -1,0 +1,278 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo, fecha_corta, hora with context %}
+{% block title %}Inicio - {{ liga.nombre_corto }}{% endblock %}
+{% block body_class %}home{% endblock %}
+
+{% block content %}
+{% set cats = portada.categorias if portada else [] %}
+{% set con_partidos = cats | selectattr('partidos') | list %}
+{% set flecha = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M3 8h10M9 4l4 4-4 4"/></svg>' %}
+
+{# ═════════ Hero ═════════ #}
+{# Resultados jugados (última fecha de cada categoría) para las cards, y partidos por jugar para la cinta #}
+{% set jugados = [] %}
+{% set por_jugar = [] %}
+{% for c in cats %}
+  {% for m in c.partidos %}
+    {% if m.jugado %}{% if jugados.append((c, m)) %}{% endif %}{% else %}{% if por_jugar.append((c, m)) %}{% endif %}{% endif %}
+  {% endfor %}
+{% endfor %}
+<section class="hero" id="hero">
+  <div class="hero-ghost" aria-hidden="true"><span>Liga</span><span>Interprovincial</span><span>de Fútbol</span></div>
+  <div class="wrap hero-in">
+    <div class="hero-main">
+      <p class="hero-kicker rv">Información oficial · Temporada {{ anio }}</p>
+      <h1 class="hero-title rv d1">
+        <span>Liga</span>
+        <span>Interprovincial</span>
+        <span>de Fútbol</span>
+      </h1>
+      <div class="hero-actions rv d2">
+        <a href="{{ url_for('views.tabla_posiciones', categoria=liga.categorias[0].parametro_url) }}" class="btn btn-azul">Ver posiciones</a>
+        <a href="{{ url_for('views.fixture', bloque=liga.categorias[0].bloque, categoria=liga.categorias[0].parametro_url) }}" class="btn btn-linea">Fixture</a>
+      </div>
+    </div>
+
+    {% if jugados %}
+    <aside class="hero-results rv d2" aria-label="Resultados de la última fecha">
+      <p class="hr-title">Última fecha</p>
+      <div class="stack" id="stack">
+        {% for c, m in jugados[:8] %}
+        {% set gl = m.goles_local > m.goles_visitante %}
+        {% set gv = m.goles_visitante > m.goles_local %}
+        <article class="rcard" data-i="{{ loop.index0 }}">
+          <header><span>{{ c.categoria.etiqueta }}</span><span>Fecha {{ c.jornada }} · Final</span></header>
+          <div class="rc-row {{ 'w' if gl }}">{{ escudo(m.equipo_local.club) }}<b>{{ m.equipo_local.club.nombre }}</b><i>{{ m.goles_local }}</i></div>
+          <div class="rc-row {{ 'w' if gv }}">{{ escudo(m.equipo_visitante.club) }}<b>{{ m.equipo_visitante.club.nombre }}</b><i>{{ m.goles_visitante }}</i></div>
+        </article>
+        {% endfor %}
+      </div>
+    </aside>
+    {% endif %}
+  </div>
+
+  {# Cinta: próximos partidos, de derecha a izquierda; se frena al pasar el mouse #}
+  {% if por_jugar %}
+  {% set reps = (8 // por_jugar|length) + 1 %}
+  <div class="ribbon rv d3" aria-label="Próximos partidos">
+    <span class="ribbon-label">Próximos<br>partidos</span>
+    <div class="ribbon-view">
+      <div class="ribbon-track" style="--n:{{ por_jugar|length * reps }}">
+        {% for _ in range(reps * 2) %}{% for c, m in por_jugar %}
+        <div class="rb">
+          <span class="rb-cat">{{ c.categoria.etiqueta }}</span>
+          <span class="rb-t">{{ escudo(m.equipo_local.club) }}{{ m.equipo_local.club.nombre }}</span>
+          <i>vs</i>
+          <span class="rb-t">{{ m.equipo_visitante.club.nombre }}{{ escudo(m.equipo_visitante.club) }}</span>
+          <span class="rb-when">{{ fecha_corta(m.fecha_partido) }} · {{ hora(m.hora_partido) }}</span>
+        </div>
+        {% endfor %}{% endfor %}
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</section>
+
+{# ═════════ Clubes (carrusel) ═════════ #}
+<section class="s s-crema" id="clubes">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Los protagonistas</span><h2>Clubes</h2></div>
+      {% if clubes %}
+      <div class="car-ctrl" aria-label="Controles del carrusel">
+        <button type="button" class="car-btn" data-dir="-1" aria-label="Anterior"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button>
+        <button type="button" class="car-btn" data-dir="1" aria-label="Siguiente"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+      </div>
+      {% endif %}
+    </header>
+  </div>
+  {% if clubes %}
+  <div class="car rv" id="car" tabindex="0" role="group" aria-roledescription="carrusel" aria-label="Clubes de la liga">
+    <div class="car-stage">
+      {% for club in clubes %}
+      <article class="club" aria-label="{{ club.nombre }}">
+        <div class="club-crest">{{ escudo(club) }}</div>
+        <h3>{{ club.nombre }}</h3>
+        <a href="{{ url_for('views.club_plantel', club_id=club.id) }}" class="club-link">Ver planteles {{ flecha|safe }}</a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="wrap"><div class="empty">Todavía no hay clubes cargados.</div></div>
+  {% endif %}
+</section>
+
+{# ═════════ Noticias ═════════ #}
+<section class="s s-papel" id="noticias">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Actualidad</span><h2>Últimas noticias</h2></div>
+      <a href="{{ url_for('views.todas_noticias') }}" class="more">Ver todas {{ flecha|safe }}</a>
+    </header>
+    {% if noticias %}
+    <div class="news">
+      {% set n = noticias[0] %}
+      <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="nw nw-big rv">
+        <div class="nw-ph">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(900) }}" alt="" loading="lazy">{% else %}<img class="nw-crest" src="{{ url_for('static', filename=liga.logo) }}" alt="">{% endif %}</div>
+        <div class="nw-body">
+          <span class="tag">{{ n.categoria or 'Noticias' }}</span>
+          <h3>{{ n.titulo }}</h3>
+          <p>{{ n.contenido | striptags | truncate(150) }}</p>
+          <small>{{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</small>
+        </div>
+      </a>
+      <div class="news-side">
+        {% for n in noticias[1:] %}
+        <a href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}" class="nw nw-sm rv" style="--d:{{ loop.index }}">
+          <div class="nw-ph">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(500) }}" alt="" loading="lazy">{% else %}<img class="nw-crest" src="{{ url_for('static', filename=liga.logo) }}" alt="">{% endif %}</div>
+          <div class="nw-body">
+            <span class="tag">{{ n.categoria or 'Noticias' }}</span>
+            <h3>{{ n.titulo }}</h3>
+            <small>{{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</small>
+          </div>
+        </a>
+        {% endfor %}
+      </div>
+    </div>
+    {% else %}
+    <div class="empty">Todavía no hay noticias publicadas.</div>
+    {% endif %}
+  </div>
+</section>
+
+{# ═════════ La fecha ═════════ #}
+<section class="s s-osc" id="fecha">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div>
+        <span class="eyebrow">Resultados</span>
+        <h2>La fecha{% if con_partidos %} <em>{{ con_partidos[0].jornada }}</em>{% endif %}</h2>
+      </div>
+      {% if cats %}
+      <div class="tabs" data-group="fixture" role="tablist">
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+      </div>
+      {% endif %}
+    </header>
+    {% for c in cats %}
+    <div class="pane" data-group="fixture" data-key="{{ c.categoria.slug }}">
+      {% if c.partidos %}
+      <div class="matches rv">
+        {% for p in c.partidos %}
+        {% set gana_l = p.jugado and p.goles_local > p.goles_visitante %}
+        {% set gana_v = p.jugado and p.goles_visitante > p.goles_local %}
+        <article class="match" style="--i:{{ loop.index0 }}">
+          <span class="m-when">{{ fecha_corta(p.fecha_partido) }}<small>{{ 'Final' if p.jugado else hora(p.hora_partido) }}</small></span>
+          <span class="m-t {{ 'w' if gana_l }}">{{ p.equipo_local.club.nombre }}{{ escudo(p.equipo_local.club) }}</span>
+          <span class="m-score">{% if p.jugado %}{{ p.goles_local }}<i>–</i>{{ p.goles_visitante }}{% else %}<em>vs</em>{% endif %}</span>
+          <span class="m-t r {{ 'w' if gana_v }}">{{ escudo(p.equipo_visitante.club) }}{{ p.equipo_visitante.club.nombre }}</span>
+        </article>
+        {% endfor %}
+      </div>
+      <p class="more-wrap"><a class="more" href="{{ url_for('views.fixture', bloque=c.categoria.bloque, categoria=c.categoria.parametro_url) }}">Fixture completo de {{ c.categoria.etiqueta }} {{ flecha|safe }}</a></p>
+      {% else %}
+      <div class="empty">Todavía no hay partidos cargados en {{ c.categoria.etiqueta_larga }}.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if not cats %}<div class="empty">Todavía no hay partidos cargados.</div>{% endif %}
+  </div>
+</section>
+
+{# ═════════ Posiciones ═════════ #}
+<section class="s s-crema" id="tabla">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Clasificación</span><h2>Posiciones</h2></div>
+      {% if cats %}
+      <div class="tabs tabs-claro" data-group="tabla" role="tablist">
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+      </div>
+      {% endif %}
+    </header>
+    {% for c in cats %}
+    <div class="pane" data-group="tabla" data-key="{{ c.categoria.slug }}">
+      {% if c.tabla %}
+      <div class="standings rv">
+        <div class="st-row st-head"><span>#</span><span>Club</span><span>PJ</span><span>DG</span><span>Pts</span></div>
+        {% for f in c.tabla[:8] %}
+        <div class="st-row {{ 'q' if loop.index <= clasificados }}" style="--i:{{ loop.index0 }}">
+          <span class="pos">{{ loop.index }}</span>
+          <span class="cl">{{ escudo({'escudo_url': f.escudo_url, 'nombre': f.nombre_equipo}) }}<b>{{ f.nombre_equipo }}</b></span>
+          <span class="dim">{{ f.partidos_jugados }}</span>
+          <span class="dim">{{ '+' if f.diferencia_gol > 0 }}{{ f.diferencia_gol }}</span>
+          <span class="pts" data-count="{{ f.cantidad_puntos }}">{{ f.cantidad_puntos }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% if clasificados %}<p class="st-foot"><i></i>Clasifican a la fase final</p>{% endif %}
+      <p class="more-wrap"><a class="more" href="{{ url_for('views.tabla_posiciones', categoria=c.categoria.parametro_url) }}">Ver tabla completa {{ flecha|safe }}</a></p>
+      {% else %}
+      <div class="empty">Todavía no hay datos de posiciones en {{ c.categoria.etiqueta_larga }}.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+</section>
+
+{# ═════════ Goleadores ═════════ #}
+<section class="s s-osc" id="goleadores">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Estadísticas</span><h2>Goleadores</h2></div>
+      {% if cats %}
+      <div class="tabs" data-group="goles" role="tablist">
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+      </div>
+      {% endif %}
+    </header>
+    {% for c in cats %}
+    <div class="pane" data-group="goles" data-key="{{ c.categoria.slug }}">
+      {% if c.goleadores %}
+      <ol class="scorers rv">
+        {% for g in c.goleadores %}
+        {% set club = clubes | selectattr('nombre', 'equalto', g.club_nombre) | first %}
+        <li style="--i:{{ loop.index0 }}">
+          <span class="rank">{{ '%02d' % loop.index }}</span>
+          {{ escudo(club) }}
+          <span class="who"><b>{{ g.nombre }} {{ g.apellido }}</b><small>{{ g.club_nombre }}</small></span>
+          <span class="goals" data-count="{{ g.total }}">{{ g.total }}</span>
+        </li>
+        {% endfor %}
+      </ol>
+      {% else %}
+      <div class="empty">Todavía no hay goles cargados en {{ c.categoria.etiqueta_larga }}.</div>
+      {% endif %}
+    </div>
+    {% endfor %}
+    {% if cats %}<p class="more-wrap"><a class="more" href="{{ url_for('views.mostrar_estadisticas', categoria=liga.categorias[0].slug) }}">Estadísticas completas {{ flecha|safe }}</a></p>{% endif %}
+  </div>
+</section>
+
+{# ═════════ Videos ═════════ #}
+<section class="s s-papel" id="videos">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Material audiovisual</span><h2>Videos</h2></div>
+      <a href="{{ url_for('views.todos_videos') }}" class="more">Ver todos {{ flecha|safe }}</a>
+    </header>
+    {% if videos %}
+    <div class="videos">
+      {% for v in videos %}
+      <a href="{{ v.url }}" target="_blank" rel="noopener" class="vid rv" style="--d:{{ loop.index0 }}">
+        <div class="vid-ph">
+          <img src="https://img.youtube.com/vi/{{ v.url | youtube_id }}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
+          <span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span>
+        </div>
+        <h3>{{ v.titulo_video }}</h3>
+        <small>{{ v.fecha_subida.strftime('%d/%m/%Y') }}</small>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="empty">Todavía no hay videos publicados.</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,16 @@
+{#- Paleta exclusiva de la LIF. El azul sale del escudo; si la liga define color_marca se respeta. -#}
+{% set marca = liga.color_marca or '#2D86B8' %}
+<style>
+:root{
+  --crema:#F4EFE6; --crema-2:#EBE4D6; --papel:#FAF7F1;
+  --negro:#0E1013; --negro-2:#15181C; --negro-3:#1D2126;
+  --tinta:#15181C; --tinta-dim:#5D6168; --tinta-faint:#8F9196;
+  --linea:rgba(14,16,19,.12); --linea-fuerte:rgba(14,16,19,.28);
+  --linea-osc:rgba(244,239,230,.14);
+  --azul:{{ marca }};
+  --azul-claro:color-mix(in srgb,{{ marca }} 62%,#fff);
+  --azul-glow:color-mix(in srgb,{{ marca }} 45%,transparent);
+  --azul-tenue:color-mix(in srgb,{{ marca }} 12%,transparent);
+  --rojo:#9E3B3B;
+}
+</style>
