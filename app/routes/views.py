@@ -1119,8 +1119,8 @@ def crear_periodista():
                 email=email
             )
 
-        # Verificar si ya existe
-        if Usuario.query.filter_by(email=email).first():
+        # Verificar si ya existe (sin distinguir mayúsculas)
+        if Usuario.query.filter(func.lower(Usuario.email) == email.lower()).first():
             flash("El email ya está registrado.", "danger")
             return render_template(
                 "plantillasAdmin/crear_periodista.html",
@@ -1139,8 +1139,13 @@ def crear_periodista():
             rol='periodista'
         )
         periodista.set_password(password)
-        db.session.add(periodista)
-        db.session.commit()
+        try:
+            db.session.add(periodista)
+            db.session.commit()
+        except IntegrityError:  # alta simultánea del mismo email
+            db.session.rollback()
+            flash("El email ya está registrado.", "danger")
+            return render_template("plantillasAdmin/crear_periodista.html", nombre=nombre, email=email)
 
         # Enviar mail con contraseña generada
         enviar_mail_periodista(email, nombre, password)
@@ -1209,12 +1214,17 @@ def generar_capturas_manual():
         return redirect(url_for('views.admin_capturas'))
 
     try:
-        jornada = int(jornada_raw)
+        jornada = _entero_positivo(jornada_raw, JORNADA_MAX)
     except ValueError:
-        flash('Número de jornada inválido.', 'danger')
+        flash(f'La jornada debe ser un número entre 1 y {JORNADA_MAX}.', 'danger')
         return redirect(url_for('views.admin_capturas'))
 
-    generadas = generar_capturas_jornada(bloque=bloque, jornada=jornada)
+    try:
+        generadas = generar_capturas_jornada(bloque=bloque, jornada=jornada)
+    except Exception:
+        current_app.logger.exception("Error generando capturas manuales")
+        flash('No se pudieron generar las capturas. Intentá de nuevo.', 'danger')
+        return redirect(url_for('views.admin_capturas'))
     if generadas:
         flash(f'Se generaron {len(generadas)} capturas para {bloque.capitalize()} - Jornada {jornada}.', 'success')
     elif LIGA.demo:
