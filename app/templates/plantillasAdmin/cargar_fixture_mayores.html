@@ -160,9 +160,9 @@
       card.classList.add("cruce-card");
       card.innerHTML = `
         <div class="cruce-flex">
-          <div class="cruce-team">${p.local_club_nombre}</div>
+          <div class="cruce-team">${escHtml(p.local_club_nombre)}</div>
           <div class="cruce-vs">VS</div>
-          <div class="cruce-team">${p.visitante_club_nombre}</div>
+          <div class="cruce-team">${escHtml(p.visitante_club_nombre)}</div>
         </div>`;
       listDiv.appendChild(card);
       setTimeout(() => {

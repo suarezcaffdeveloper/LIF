@@ -330,7 +330,7 @@ function limpiarFormularioCategoria(cat){
 
 function buildPlayerOptions(players){
   if(!Array.isArray(players) || players.length===0) return `<option value="">-- Sin jugadores --</option>`;
-  return players.map(p => `<option value="${p.id}">${escapeHtml(p.nombre)}</option>`).join("");
+  return players.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.nombre)}</option>`).join("");
 }
 
 function escapeHtml(str){

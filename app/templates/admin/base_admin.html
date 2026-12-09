@@ -22,6 +22,14 @@
   <meta name="robots" content="noindex, nofollow">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script>
+    // Escapa texto antes de interpolarlo en innerHTML (nombres de clubes y jugadores vienen de la base).
+    window.escHtml = function (v) {
+      return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+        return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+      });
+    };
+  </script>
+  <script>
     // CSRF: todo fetch no-GET al mismo origen lleva el token del <meta> en X-CSRFToken.
     (function () {
       var original = window.fetch;

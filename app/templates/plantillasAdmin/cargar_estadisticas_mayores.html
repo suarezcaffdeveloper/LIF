@@ -508,7 +508,7 @@ async function cargarJugadores(cat) {
 
 /* ================= DINÁMICOS ================= */
 function buildOptions(players) {
-  return players.map(p => `<option value="${p.id}">${p.nombre}</option>`).join("");
+  return (players || []).map(p => `<option value="${escHtml(p.id)}">${escHtml(p.nombre)}</option>`).join("");
 }
 
 function addGoleador(cat, side) {

@@ -94,12 +94,18 @@
 
       jugadorSelect.innerHTML = '<option value="">Seleccionar jugador...</option>';
       data.jugadores.forEach(j => {
-        jugadorSelect.innerHTML += `<option value="${j.numero_carnet}">${j.apellido}, ${j.nombre}</option>`;
+        const o = document.createElement("option");
+        o.value = j.numero_carnet;
+        o.textContent = `${j.apellido}, ${j.nombre}`;
+        jugadorSelect.appendChild(o);
       });
 
       equipoSelect.innerHTML = '<option value="">Seleccionar categoría...</option>';
       data.equipos.forEach(e => {
-        equipoSelect.innerHTML += `<option value="${e.id}">${e.categoria}</option>`;
+        const o = document.createElement("option");
+        o.value = e.id;
+        o.textContent = e.categoria;
+        equipoSelect.appendChild(o);
       });
 
       jugadorSelect.disabled = false;
@@ -135,7 +141,7 @@
 
       if (!carnet) { preview.style.display = "none"; return; }
 
-      preview.innerHTML = `<strong>Carnet Nº:</strong> ${carnet} &nbsp;·&nbsp; <strong>Jugador:</strong> ${texto}`;
+      preview.innerHTML = `<strong>Carnet Nº:</strong> ${escHtml(carnet)} &nbsp;·&nbsp; <strong>Jugador:</strong> ${escHtml(texto)}`;
       preview.style.opacity = 0;
       preview.style.display = "block";
       setTimeout(() => preview.style.opacity = 1, 50);

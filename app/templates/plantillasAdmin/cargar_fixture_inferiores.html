@@ -182,9 +182,9 @@
           card.style.animationDelay = `${idx * 45}ms`;
           card.innerHTML = `
             <div class="cruce-flex">
-              <div class="cruce-team">${localName}</div>
+              <div class="cruce-team">${escHtml(localName)}</div>
               <div class="cruce-vs">VS</div>
-              <div class="cruce-team">${visitanteName}</div>
+              <div class="cruce-team">${escHtml(visitanteName)}</div>
             </div>
           `;
           listDiv.appendChild(card);
