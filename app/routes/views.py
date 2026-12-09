@@ -2085,6 +2085,46 @@ def cargar_fixture_mayores_view():
 # =========================
 # GUARDAR PARTIDO MAYORES
 # =========================
+JORNADA_MAX = 99
+
+
+def _entero_positivo(valor, maximo=2_000_000_000):
+    """int estricto (solo dígitos ASCII, 1..maximo) o ValueError."""
+    texto = str(valor).strip() if valor is not None else ""
+    if not (texto.isascii() and texto.isdigit()) or not 1 <= int(texto) <= maximo:
+        raise ValueError("entero inválido")
+    return int(texto)
+
+
+def _datos_partido_fixture(data, local_key, visitante_key, alt_local=None, alt_visitante=None):
+    """Valida y normaliza los campos del formulario de fixture.
+
+    Devuelve (jornada, local_id, visitante_id, fecha, hora, error); `error` es un mensaje
+    para el usuario o None. Comprueba que ambos clubes existan y estén activos.
+    """
+    try:
+        jornada = _entero_positivo(data.get("jornada"), JORNADA_MAX)
+        local_id = _entero_positivo(data.get(local_key) or (alt_local and data.get(alt_local)))
+        visitante_id = _entero_positivo(data.get(visitante_key) or (alt_visitante and data.get(alt_visitante)))
+    except ValueError:
+        return None, None, None, None, None, "Jornada o clubes inválidos."
+
+    if local_id == visitante_id:
+        return None, None, None, None, None, "El club local y visitante no pueden ser el mismo."
+
+    try:
+        fecha = datetime.strptime(data.get("fecha"), "%Y-%m-%d").date() if data.get("fecha") else None
+        hora = datetime.strptime(data.get("hora"), "%H:%M").time() if data.get("hora") else None
+    except (ValueError, TypeError):
+        return None, None, None, None, None, "Fecha u hora inválidas."
+
+    clubes = {c.id for c in Club.query.filter(Club.id.in_([local_id, visitante_id]), Club.activo.is_(True))}
+    if clubes != {local_id, visitante_id}:
+        return None, None, None, None, None, "Alguno de los clubes no existe o está dado de baja."
+
+    return jornada, local_id, visitante_id, fecha, hora, None
+
+
 @views.route('/guardar_partido_mayores', methods=['POST'])
 @admin_required
 def guardar_partido_mayores():
@@ -2092,16 +2132,12 @@ def guardar_partido_mayores():
     if not data:
         return jsonify({"error": "No se enviaron datos"}), 400
 
+    jornada, local_id, visitante_id, fecha, hora, error = _datos_partido_fixture(
+        data, "club_local", "club_visitante")
+    if error:
+        return jsonify({"error": error}), 400
+
     try:
-        jornada = int(data.get("jornada"))
-        local_id = int(data.get("club_local"))
-        visitante_id = int(data.get("club_visitante"))
-
-        if local_id == visitante_id:
-            return jsonify({"error": "El club local y visitante no pueden ser el mismo."}), 400
-
-        fecha = datetime.strptime(data.get("fecha"), "%Y-%m-%d").date() if data.get("fecha") else None
-        hora = datetime.strptime(data.get("hora"), "%H:%M").time() if data.get("hora") else None
 
         # =========================
         # TORNEO ACTIVO
@@ -2202,9 +2238,9 @@ def guardar_partido_mayores():
         db.session.commit()
         return jsonify({"success": True, "msg": f"Se generaron {len(generados)} partidos.", "partidos": generados})
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR guardar_partido_mayores:", e)
+        current_app.logger.exception("Error en guardar_partido_mayores")
         return jsonify({"error": "Error interno del servidor"}), 500
 
 
@@ -2324,9 +2360,6 @@ def _round_robin(club_ids):
 def generar_fixture_automatico_mayores():
     import random as _rnd
     from datetime import date as _date, timedelta as _td
-
-    if current_user.rol != 'administrador':
-        return jsonify({"error": "Sin permisos de administrador."}), 403
 
     try:
         # ── Temporada / torneo activo ──────────────────────────────────────
@@ -2456,10 +2489,10 @@ def generar_fixture_automatico_mayores():
             "clasicos": len(clasico_pares)
         })
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR generar_fixture_automatico_mayores:", e)
-        return jsonify({"error": f"Error interno: {str(e)}"}), 500
+        current_app.logger.exception("Error en generar_fixture_automatico_mayores")
+        return jsonify({"error": "Error interno al generar el fixture."}), 500
 
 
 @views.route('/vista_fixture_generado_mayores')
@@ -2615,9 +2648,14 @@ def fixture_ocupados_inferiores(jornada):
 @admin_required
 def guardar_partido_inferiores():
 
-    data = request.form or request.get_json()
-    if not data:
+    data = request.form or request.get_json(silent=True)
+    if not data or not hasattr(data, "get"):
         return jsonify({"error": "No se enviaron datos"}), 400
+
+    jornada, local_id, visitante_id, fecha, hora, error = _datos_partido_fixture(
+        data, "club_local", "club_visitante", "local_id", "visitante_id")
+    if error:
+        return jsonify({"error": error}), 400
 
     try:
         # =========================
@@ -2636,18 +2674,8 @@ def guardar_partido_inferiores():
         torneo_activo = next((t for t in torneos_temporada if t.activo), None)
         torneo_inactivo = next((t for t in torneos_temporada if not t.activo), None)
 
-        # =========================
-        # DATOS
-        # =========================
-        jornada = int(data.get("jornada"))
-        local_id = int(data.get("club_local") or data.get("local_id"))
-        visitante_id = int(data.get("club_visitante") or data.get("visitante_id"))
-
-        if local_id == visitante_id:
-            return jsonify({"error": "El club local y visitante no pueden ser el mismo."}), 400
-
-        fecha = datetime.strptime(data.get("fecha"), "%Y-%m-%d").date() if data.get("fecha") else None
-        hora = datetime.strptime(data.get("hora"), "%H:%M").time() if data.get("hora") else None
+        if not torneo_activo:
+            return jsonify({"error": "No hay torneo activo en la temporada activa."}), 400
 
         # =========================
         # EQUIPOS
@@ -2720,6 +2748,9 @@ def guardar_partido_inferiores():
                 "torneo": torneo_activo.nombre
             })
 
+            if not torneo_inactivo:
+                continue
+
             # Partido invertido (opcional, si querés ida y vuelta en el mismo torneo)
             p_invertido = Partido(
                 jornada=jornada,
@@ -2751,9 +2782,9 @@ def guardar_partido_inferiores():
             "partidos": generados
         })
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR guardar_partido_inferiores:", e)
+        current_app.logger.exception("Error en guardar_partido_inferiores")
         return jsonify({"error": "Error interno del servidor"}), 500
 
 
@@ -2766,9 +2797,6 @@ def guardar_partido_inferiores():
 def generar_fixture_automatico_inferiores():
     import random as _rnd
     from datetime import date as _date, timedelta as _td
-
-    if current_user.rol != 'administrador':
-        return jsonify({"error": "Sin permisos de administrador."}), 403
 
     try:
         # ── Temporada / torneo activo ──────────────────────────────────────
@@ -2864,10 +2892,10 @@ def generar_fixture_automatico_inferiores():
             "total_clubes": len(club_ids_validos)
         })
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR generar_fixture_automatico_inferiores:", e)
-        return jsonify({"error": f"Error interno: {str(e)}"}), 500
+        current_app.logger.exception("Error en generar_fixture_automatico_inferiores")
+        return jsonify({"error": "Error interno al generar el fixture."}), 500
 
 
 @views.route('/vista_fixture_generado_inferiores')
