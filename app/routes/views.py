@@ -3537,14 +3537,113 @@ def info_cruce(cruce_id):
 # ====================================================
 # 4) GUARDAR ESTADÍSTICAS MAYORES
 # ====================================================
-def validar_y_guardar_estadisticas(data, categoria):
-    try:
-        id_partido = int(data.get("partido_id"))
-    except Exception:
-        return {"success": False, "message": "partido_id inválido"}, 400
+STATS_MAX_GOLES = 99
+STATS_MAX_LISTA = 40
 
-    goles_local = int(data.get("goles_local", 0))
-    goles_visitante = int(data.get("goles_visitante", 0))
+
+def _int_estricto(valor, minimo=0, maximo=STATS_MAX_GOLES):
+    """int de un entero JSON o de un texto de dígitos ASCII (rechaza bool, floats y rangos)."""
+    if isinstance(valor, bool):
+        raise ValueError("bool")
+    if isinstance(valor, int):
+        numero = valor
+    elif isinstance(valor, str) and valor.strip().isascii() and valor.strip().isdigit():
+        numero = int(valor.strip())
+    else:
+        raise ValueError("no es entero")
+    if not minimo <= numero <= maximo:
+        raise ValueError("fuera de rango")
+    return numero
+
+
+def _sanear_payload_estadisticas(data, tarjetas_como_dict=False):
+    """Valida la forma del JSON de estadísticas de un partido y devuelve (limpio, error).
+
+    No decide reglas de negocio (penales, ida/vuelta): solo garantiza tipos, rangos y largos
+    para que el resto no falle con un 500 por datos malformados. Comprueba además que todos
+    los jugadores mencionados existan.
+    """
+    if not isinstance(data, dict):
+        return None, "Datos inválidos."
+    limpio = {}
+    try:
+        limpio["partido_id"] = _int_estricto(data.get("partido_id"), 1, 2_000_000_000)
+        limpio["goles_local"] = _int_estricto(data.get("goles_local", 0))
+        limpio["goles_visitante"] = _int_estricto(data.get("goles_visitante", 0))
+    except ValueError:
+        return None, "partido_id o goles inválidos."
+
+    ids_jugadores = set()
+
+    for lado in ("local", "visitante"):
+        clave = f"goleadores_{lado}"
+        lista = data.get(clave) or []
+        if not isinstance(lista, list) or len(lista) > STATS_MAX_LISTA:
+            return None, f"{clave} inválido."
+        goleadores = []
+        for item in lista:
+            if not isinstance(item, dict):
+                return None, f"{clave} inválido."
+            try:
+                jid = item.get("jugador_id")
+                jid = None if jid in (None, "") else _int_estricto(jid, 1, 2_000_000_000)
+                goles = _int_estricto(item.get("goles", 0))
+            except ValueError:
+                return None, f"{clave} inválido."
+            if jid is not None:
+                ids_jugadores.add(jid)
+            goleadores.append({"jugador_id": jid, "goles": goles})
+        limpio[clave] = goleadores
+
+        for tipo in ("amarillas", "rojas"):
+            clave = f"{tipo}_{lado}"
+            valor = data.get(clave) or []
+            try:
+                if isinstance(valor, dict):  # inferiores: {jugador_id: cantidad}
+                    if not tarjetas_como_dict or len(valor) > STATS_MAX_LISTA:
+                        raise ValueError
+                    limpio[clave] = {str(_int_estricto(k, 1, 2_000_000_000)): _int_estricto(v, 0, 5)
+                                     for k, v in valor.items()}
+                    ids_jugadores.update(int(k) for k in limpio[clave])
+                elif isinstance(valor, list) and len(valor) <= STATS_MAX_LISTA:
+                    limpio[clave] = [_int_estricto(j, 1, 2_000_000_000) for j in valor]
+                    ids_jugadores.update(limpio[clave])
+                else:
+                    raise ValueError
+            except ValueError:
+                return None, f"{clave} inválido."
+
+    penales = data.get("penales")
+    if isinstance(penales, bool) or not (penales is None or isinstance(penales, (dict, list, str, int))):
+        return None, "penales inválido."
+    if isinstance(penales, dict):
+        if len(penales) > 4:
+            return None, "penales inválido."
+        try:
+            for v in penales.values():
+                if v not in (None, ""):
+                    _int_estricto(v)
+        except ValueError:
+            return None, "penales inválido."
+    limpio["penales"] = penales
+
+    if ids_jugadores:
+        existentes = {j for (j,) in db.session.query(Jugador.numero_carnet)
+                      .filter(Jugador.numero_carnet.in_(ids_jugadores))}
+        if existentes != ids_jugadores:
+            return None, "Alguno de los jugadores indicados no existe."
+
+    return limpio, None
+
+
+def validar_y_guardar_estadisticas(data, categoria):
+    data, error = _sanear_payload_estadisticas(data)
+    if error:
+        return {"success": False, "message": error}, 400
+    id_partido = data["partido_id"]
+
+    goles_local = data["goles_local"]
+    goles_visitante = data["goles_visitante"]
     goleadores_local = data.get("goleadores_local", [])
     goleadores_visitante = data.get("goleadores_visitante", [])
     amarillas_local = data.get("amarillas_local", [])
@@ -3637,8 +3736,6 @@ def validar_y_guardar_estadisticas(data, categoria):
 
 
     penales = data.get("penales")
-    print("PENALES RECIBIDOS:", penales)
-    print("TIPO:", type(penales))
     from app.routes.views import fase_requiere_ganador
     requiere_ganador = fase_requiere_ganador(partido)
     
@@ -3825,17 +3922,17 @@ def validar_y_guardar_estadisticas(data, categoria):
                 return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
                 
         except Exception as e:
-            print(f"⚠️ Error en envío de mails para mayores: {e}")
+            current_app.logger.exception("Error en envío de mails para mayores")
             return {
                 "success": True,
                 "message": "Estadísticas guardadas pero hubo error enviando mails",
-                "error_mail": str(e),
+                "error_mail": True,
                 "jornada_completa": False
             }, 200
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("❌ ERROR guardar estadisticas:", e)
+        current_app.logger.exception("Error guardando estadísticas")
         return {"success": False, "message": "Error interno del servidor"}, 500
 
 
@@ -3845,14 +3942,14 @@ def validar_y_guardar_estadisticas(data, categoria):
 @views.route("/api/guardar_primera", methods=["POST"])
 @admin_required
 def guardar_primera():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True)
     resp, code = validar_y_guardar_estadisticas(data, "primera")
     return jsonify(resp), code
 
 @views.route("/api/guardar_reserva", methods=["POST"])
 @admin_required
 def guardar_reserva():
-    data = request.get_json() or {}
+    data = request.get_json(silent=True)
     resp, code = validar_y_guardar_estadisticas(data, "reserva")
     return jsonify(resp), code
 
@@ -4185,18 +4282,21 @@ def global_cruce(cruce_id, categoria):
 @admin_required
 def guardar_inferiores():
 
-    data = request.get_json(force=True)
-    print("DATA RECIBIDA =>", data)
+    data, error = _sanear_payload_estadisticas(request.get_json(silent=True), tarjetas_como_dict=True)
+    if error:
+        return jsonify(success=False, message=error), 400
+    if data["penales"] and not isinstance(data["penales"], dict):
+        return jsonify(success=False, message="penales inválido."), 400
 
     try:
 
         # =====================================================
         # DATOS BÁSICOS
         # =====================================================
-        partido_id = int(data["partido_id"])
-        goles_local = int(data.get("goles_local", 0))
-        goles_visitante = int(data.get("goles_visitante", 0))
-        penales = data.get("penales")
+        partido_id = data["partido_id"]
+        goles_local = data["goles_local"]
+        goles_visitante = data["goles_visitante"]
+        penales = data["penales"]
 
         goleadores_local = data.get("goleadores_local", [])
         goleadores_visitante = data.get("goleadores_visitante", [])
@@ -4534,17 +4634,17 @@ def guardar_inferiores():
                     jornada_completa=False
                 )
         except Exception as e:
-            print(f"⚠️ Error en envío de mails para inferiores: {e}")
+            current_app.logger.exception("Error en envío de mails para inferiores")
             return jsonify(
                 success=True,
                 message="Estadísticas guardadas pero hubo error enviando mails",
-                error_mail=str(e),
+                error_mail=True,
                 jornada_completa=False
             )
 
-    except Exception as e:
+    except Exception:
         db.session.rollback()
-        print("ERROR REAL:", e)
+        current_app.logger.exception("Error guardando estadísticas de inferiores")
         return jsonify(success=False, message="Error interno del servidor"), 500
 
 # ====================================================
