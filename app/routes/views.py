@@ -25,6 +25,8 @@ import string
 import secrets
 import re
 import pandas as pd
+import requests
+import zipfile
 from slugify import slugify
 from werkzeug.security import check_password_hash, generate_password_hash
 from app.utils.rate_limit import LimitadorIntentos
@@ -1493,68 +1495,108 @@ def categorias_cargadas(club_id):
 
 
 #-------------------------CARGAR JUGADORES-----------------------#
+JUGADOR_CARNET_MAX = 99_999_999
+JUGADOR_TEXTO_MAX = 100
+IMPORT_MAX_BYTES = 2 * 1024 * 1024   # 2 MB de archivo
+IMPORT_MAX_DESCOMPRIMIDO = 20 * 1024 * 1024  # tope al abrir un .xlsx (anti "zip bomb")
+IMPORT_MAX_FILAS = 2000
+IMPORT_TIMEOUT = 10  # segundos para bajar un Google Sheet
+
+
+def _texto_limpio(valor):
+    """Texto con espacios normalizados; '' si es None/NaN."""
+    if valor is None:
+        return ""
+    try:
+        if pd.isna(valor):
+            return ""
+    except (TypeError, ValueError):
+        pass
+    return " ".join(str(valor).split())
+
+
+def _carnet_valido(valor):
+    """int del carnet (1..JUGADOR_CARNET_MAX) o None. Acepta '123', 123 y 123.0 (Excel)."""
+    if isinstance(valor, float):
+        if not valor.is_integer():
+            return None
+        valor = int(valor)
+    texto = str(valor).strip() if valor is not None else ""
+    if not (texto.isascii() and texto.isdigit()):
+        return None
+    numero = int(texto)
+    return numero if 1 <= numero <= JUGADOR_CARNET_MAX else None
+
+
+def _fecha_nacimiento_valida(fecha):
+    return fecha is not None and datetime(1900, 1, 1).date() <= fecha <= datetime.now().date()
+
+
+def _error_datos_jugador(carnet_raw, nombre, apellido):
+    """Mensaje de error si carnet/nombre/apellido no son válidos, o None."""
+    if _carnet_valido(carnet_raw) is None:
+        return f"El carnet debe ser un número entero entre 1 y {JUGADOR_CARNET_MAX}."
+    for etiqueta, valor in (("El nombre", nombre), ("El apellido", apellido)):
+        if not valor:
+            return f"{etiqueta} es obligatorio."
+        if len(valor) > JUGADOR_TEXTO_MAX:
+            return f"{etiqueta} admite hasta {JUGADOR_TEXTO_MAX} caracteres."
+    return None
+
+
 @views.route('/cargar_jugadores', methods=['GET', 'POST'])
 @admin_required
 def cargar_jugadores():
 
     clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
 
-    if request.method == 'POST':
-        numero_carnet = request.form.get('numeroCarnet')
-        nombre = request.form.get('nombre', '').strip()
-        apellido = request.form.get('apellido', '').strip()
-        fecha_nacimiento = request.form.get('fechaNacimiento')
-        club_id = request.form.get('club_id')
+    def _volver(mensaje, datos=None):
+        flash(mensaje, "danger")
+        return render_template(
+            "plantillasAdmin/cargar_jugadores.html",
+            clubes=clubes,
+            form_data=datos if datos is not None else request.form,
+        )
 
-        if not numero_carnet or not nombre or not apellido or not club_id:
-            flash("Todos los campos obligatorios deben estar completos.", "danger")
-            return render_template(
-                "plantillasAdmin/cargar_jugadores.html",
-                clubes=clubes,
-                form_data=request.form
-            )
+    if request.method == 'POST':
+        numero_carnet_raw = (request.form.get('numeroCarnet') or '').strip()
+        nombre = _texto_limpio(request.form.get('nombre'))
+        apellido = _texto_limpio(request.form.get('apellido'))
+        fecha_nacimiento = (request.form.get('fechaNacimiento') or '').strip()
+        club_id_raw = (request.form.get('club_id') or '').strip()
+
+        if not numero_carnet_raw or not nombre or not apellido or not club_id_raw:
+            return _volver("Todos los campos obligatorios deben estar completos.")
+
+        error = _error_datos_jugador(numero_carnet_raw, nombre, apellido)
+        if error:
+            return _volver(error)
+        numero_carnet = int(numero_carnet_raw)
+
+        # El club debe existir y estar activo (no se confía en el id que llega del formulario).
+        club = (Club.query.get(int(club_id_raw))
+                if club_id_raw.isascii() and club_id_raw.isdigit() and len(club_id_raw) < 10 else None)
+        if not club or not club.activo:
+            return _volver("Elegí un club válido.")
 
         # 🔴 VALIDACIÓN CARNET DUPLICADO
-        jugador_existente_carnet = Jugador.query.filter_by(numero_carnet=numero_carnet).first()
-        if jugador_existente_carnet:
-            flash("Ya existe un jugador con ese número de carnet.", "danger")
-
-            # Limpiamos SOLO el carnet
+        if Jugador.query.filter_by(numero_carnet=numero_carnet).first():
             datos = request.form.to_dict()
-            datos["numeroCarnet"] = ""
-
-            return render_template(
-                "plantillasAdmin/cargar_jugadores.html",
-                clubes=clubes,
-                form_data=datos
-            )
+            datos["numeroCarnet"] = ""  # limpiamos SOLO el carnet
+            return _volver("Ya existe un jugador con ese número de carnet.", datos)
 
         # 🔴 VALIDACIÓN DUPLICADO POR NOMBRE EN MISMO CLUB
-        jugador_duplicado = Jugador.query.filter_by(
-            nombre=nombre,
-            apellido=apellido,
-            club_id=club_id
-        ).first()
-
-        if jugador_duplicado:
-            flash("Ese jugador ya está registrado en este club.", "danger")
-            return render_template(
-                "plantillasAdmin/cargar_jugadores.html",
-                clubes=clubes,
-                form_data=request.form
-            )
+        if Jugador.query.filter_by(nombre=nombre, apellido=apellido, club_id=club.id).first():
+            return _volver("Ese jugador ya está registrado en este club.")
 
         fecha_nac = None
         if fecha_nacimiento:
             try:
                 fecha_nac = datetime.strptime(fecha_nacimiento, '%Y-%m-%d').date()
             except ValueError:
-                flash("La fecha de nacimiento no es válida.", "danger")
-                return render_template(
-                    "plantillasAdmin/cargar_jugadores.html",
-                    clubes=clubes,
-                    form_data=request.form
-                )
+                return _volver("La fecha de nacimiento no es válida.")
+            if not _fecha_nacimiento_valida(fecha_nac):
+                return _volver("La fecha de nacimiento está fuera de rango.")
 
         # Foto opcional: sin foto, el plantel muestra un avatar por defecto.
         foto = request.files.get("foto")
@@ -1565,24 +1607,21 @@ def cargar_jugadores():
             if foto_url is False:
                 error_foto = "No se pudo subir la foto. Intentá de nuevo."
         if error_foto:
-            flash(error_foto, "danger")
-            return render_template(
-                "plantillasAdmin/cargar_jugadores.html",
-                clubes=clubes,
-                form_data=request.form
-            )
+            return _volver(error_foto)
 
-        nuevo_jugador = Jugador(
-            numero_carnet=numero_carnet,
-            nombre=nombre,
-            apellido=apellido,
-            fecha_nacimiento=fecha_nac,
-            club_id=club_id,
-            foto_url=foto_url
-        )
-
-        db.session.add(nuevo_jugador)
-        db.session.commit()
+        try:
+            db.session.add(Jugador(
+                numero_carnet=numero_carnet,
+                nombre=nombre,
+                apellido=apellido,
+                fecha_nacimiento=fecha_nac,
+                club_id=club.id,
+                foto_url=foto_url,
+            ))
+            db.session.commit()
+        except IntegrityError:  # carrera con otra carga simultánea
+            db.session.rollback()
+            return _volver("Ya existe un jugador con ese carnet o con ese nombre en el club.")
 
         flash("Jugador cargado correctamente.", "success")
         return redirect(url_for('views.cargar_jugadores'))
@@ -1597,6 +1636,93 @@ def cargar_jugadores():
 # ============================================================
 #   IMPORTAR JUGADORES DESDE EXCEL / GOOGLE SHEETS
 # ============================================================
+class ImportacionInvalida(Exception):
+    """Archivo o fuente rechazados; el mensaje es apto para mostrar al administrador."""
+
+
+def _leer_sheet(url):
+    """Baja un Google Sheet como CSV (con timeout y tope de tamaño) y devuelve sus bytes."""
+    match_id = re.search(r'/spreadsheets/d/([a-zA-Z0-9-_]+)', url)
+    match_gid = re.search(r'gid=(\d+)', url)
+    if not match_id:
+        raise ImportacionInvalida("URL de Google Sheets inválida.")
+    csv_url = (f"https://docs.google.com/spreadsheets/d/{match_id.group(1)}"
+               f"/export?format=csv&gid={match_gid.group(1) if match_gid else '0'}")
+    try:
+        resp = requests.get(csv_url, timeout=IMPORT_TIMEOUT, stream=True)
+        resp.raise_for_status()
+        contenido = b""
+        for trozo in resp.iter_content(64 * 1024):
+            contenido += trozo
+            if len(contenido) > IMPORT_MAX_BYTES:
+                raise ImportacionInvalida("La hoja supera el máximo de 2 MB.")
+    except requests.RequestException:
+        raise ImportacionInvalida(
+            "No se pudo leer la hoja de Google Sheets. Verificá que sea pública (cualquiera con el enlace)."
+        )
+    return contenido
+
+
+def _dataframe_desde_archivo(archivo):
+    """Valida (extensión, tamaño, firma) y lee un .csv/.xlsx subido. Devuelve un DataFrame."""
+    nombre_archivo = secure_filename(archivo.filename or "").lower()
+    contenido = archivo.read(IMPORT_MAX_BYTES + 1)
+    if len(contenido) > IMPORT_MAX_BYTES:
+        raise ImportacionInvalida("El archivo supera el máximo de 2 MB.")
+    if not contenido:
+        raise ImportacionInvalida("El archivo está vacío.")
+
+    if nombre_archivo.endswith('.xlsx'):
+        if not contenido.startswith(b"PK\x03\x04"):
+            raise ImportacionInvalida("El archivo no es un Excel .xlsx válido.")
+        try:
+            with zipfile.ZipFile(io.BytesIO(contenido)) as z:
+                if sum(i.file_size for i in z.infolist()) > IMPORT_MAX_DESCOMPRIMIDO:
+                    raise ImportacionInvalida("El Excel es demasiado grande al descomprimirlo.")
+        except zipfile.BadZipFile:
+            raise ImportacionInvalida("El archivo no es un Excel .xlsx válido.")
+        lector = lambda: pd.read_excel(io.BytesIO(contenido), nrows=IMPORT_MAX_FILAS + 1)
+    elif nombre_archivo.endswith('.csv'):
+        return _leer_csv(contenido)
+    else:
+        raise ImportacionInvalida("Formato no soportado. Use .xlsx o .csv")
+
+    try:
+        return lector()
+    except ImportacionInvalida:
+        raise
+    except Exception:
+        current_app.logger.exception("No se pudo leer el Excel de jugadores")
+        raise ImportacionInvalida("No se pudo leer el Excel. Verificá que no esté dañado.")
+
+
+def _leer_csv(contenido):
+    if b"\x00" in contenido[:4096]:
+        raise ImportacionInvalida("El archivo no es un CSV de texto válido.")
+    try:
+        return pd.read_csv(io.BytesIO(contenido), nrows=IMPORT_MAX_FILAS + 1)
+    except Exception:
+        current_app.logger.exception("No se pudo leer el CSV de jugadores")
+        raise ImportacionInvalida("No se pudo leer el CSV. Verificá el formato y la codificación (UTF-8).")
+
+
+def _parsear_fecha_import(valor):
+    """date o None si no se puede interpretar."""
+    if valor is None or pd.isna(valor) or valor == "":
+        return None
+    if isinstance(valor, str):
+        for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
+            try:
+                return datetime.strptime(valor.strip(), fmt).date()
+            except ValueError:
+                pass
+        return None
+    try:
+        return pd.Timestamp(valor).date()
+    except Exception:
+        return None
+
+
 @views.route('/importar_jugadores_excel', methods=['GET', 'POST'])
 @admin_required
 def importar_jugadores_excel():
@@ -1608,31 +1734,16 @@ def importar_jugadores_excel():
             fuente = request.form.get('fuente')  # 'archivo' o 'sheets'
 
             if fuente == 'sheets':
-                url = request.form.get('sheets_url', '').strip()
-                match_id = re.search(r'/spreadsheets/d/([a-zA-Z0-9-_]+)', url)
-                match_gid = re.search(r'gid=(\d+)', url)
-                if not match_id:
-                    flash("URL de Google Sheets inválida.", "danger")
-                    return redirect(url_for('views.importar_jugadores_excel'))
-                sheet_id = match_id.group(1)
-                gid = match_gid.group(1) if match_gid else '0'
-                csv_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/export?format=csv&gid={gid}"
-                df = pd.read_csv(csv_url)
-
+                contenido = _leer_sheet((request.form.get('sheets_url') or '').strip())
+                df = _leer_csv(contenido)
             else:
                 archivo = request.files.get('archivo')
                 if not archivo or archivo.filename == '':
-                    flash("Debe seleccionar un archivo.", "danger")
-                    return redirect(url_for('views.importar_jugadores_excel'))
-                nombre_archivo = secure_filename(archivo.filename)
-                contenido = archivo.read()
-                if nombre_archivo.endswith('.csv'):
-                    df = pd.read_csv(io.BytesIO(contenido))
-                elif nombre_archivo.endswith(('.xlsx', '.xls')):
-                    df = pd.read_excel(io.BytesIO(contenido))
-                else:
-                    flash("Formato no soportado. Use .xlsx, .xls o .csv", "danger")
-                    return redirect(url_for('views.importar_jugadores_excel'))
+                    raise ImportacionInvalida("Debe seleccionar un archivo.")
+                df = _dataframe_desde_archivo(archivo)
+
+            if len(df) > IMPORT_MAX_FILAS:
+                raise ImportacionInvalida(f"El archivo supera el máximo de {IMPORT_MAX_FILAS} filas.")
 
             # Normalizar nombres de columnas
             df.columns = [str(c).strip().lower() for c in df.columns]
@@ -1640,29 +1751,30 @@ def importar_jugadores_excel():
             columnas_requeridas = {'numero_carnet', 'nombre', 'apellido', 'club'}
             faltantes = columnas_requeridas - set(df.columns)
             if faltantes:
-                flash(f"El archivo no tiene las columnas: {', '.join(faltantes)}", "danger")
-                return redirect(url_for('views.importar_jugadores_excel'))
+                raise ImportacionInvalida(f"El archivo no tiene las columnas: {', '.join(sorted(faltantes))}")
 
             for idx, row in df.iterrows():
+                fila = idx + 2
                 # Savepoint por fila: un error en una fila no afecta las demás
                 sp = db.session.begin_nested()
                 try:
-                    numero_carnet_raw = row.get('numero_carnet')
-                    nombre = str(row.get('nombre', '')).strip()
-                    apellido = str(row.get('apellido', '')).strip()
-                    club_nombre = str(row.get('club', '')).strip()
-                    categoria_raw = row.get('categoria')
-                    fecha_nac_raw = row.get('fecha_nacimiento')
-
-                    categoria = str(categoria_raw).strip().lower() if pd.notna(categoria_raw) else None
+                    nombre = _texto_limpio(row.get('nombre'))
+                    apellido = _texto_limpio(row.get('apellido'))
+                    club_nombre = _texto_limpio(row.get('club'))
+                    categoria = _texto_limpio(row.get('categoria')).lower() or None
 
                     # Validar campos obligatorios
-                    if pd.isna(numero_carnet_raw) or not nombre or not apellido or not club_nombre:
-                        resultados['errores'].append(f"Fila {idx + 2}: datos incompletos, se omite.")
+                    if pd.isna(row.get('numero_carnet')) or not nombre or not apellido or not club_nombre:
+                        resultados['errores'].append(f"Fila {fila}: datos incompletos, se omite.")
                         sp.rollback()
                         continue
 
-                    numero_carnet = int(numero_carnet_raw)
+                    error = _error_datos_jugador(row.get('numero_carnet'), nombre, apellido)
+                    if error:
+                        resultados['errores'].append(f"Fila {fila}: {error}")
+                        sp.rollback()
+                        continue
+                    numero_carnet = _carnet_valido(row.get('numero_carnet'))
 
                     # Buscar club por nombre (insensible a mayúsculas)
                     club = Club.query.filter(
@@ -1671,7 +1783,7 @@ def importar_jugadores_excel():
                     ).first()
                     if not club:
                         resultados['errores'].append(
-                            f"Fila {idx + 2}: Club '{club_nombre}' no encontrado en la base de datos."
+                            f"Fila {fila}: Club '{club_nombre[:60]}' no encontrado en la base de datos."
                         )
                         sp.rollback()
                         continue
@@ -1682,30 +1794,26 @@ def importar_jugadores_excel():
                         # El jugador ya existe: solo contabilizar como omitido
                         resultados['omitidos'] += 1
                     else:
-                        # Parsear fecha de nacimiento
-                        fecha_nac = None
-                        if fecha_nac_raw and pd.notna(fecha_nac_raw):
-                            if isinstance(fecha_nac_raw, str):
-                                for fmt in ('%Y-%m-%d', '%d/%m/%Y', '%d-%m-%Y'):
-                                    try:
-                                        fecha_nac = datetime.strptime(fecha_nac_raw.strip(), fmt).date()
-                                        break
-                                    except ValueError:
-                                        pass
-                            else:
-                                try:
-                                    fecha_nac = pd.Timestamp(fecha_nac_raw).date()
-                                except Exception:
-                                    pass
+                        fecha_raw = row.get('fecha_nacimiento')
+                        fecha_nac = _parsear_fecha_import(fecha_raw)
+                        if fecha_nac is not None and not _fecha_nacimiento_valida(fecha_nac):
+                            fecha_nac = None
+                            resultados['errores'].append(
+                                f"Fila {fila}: fecha de nacimiento fuera de rango, se carga sin fecha."
+                            )
+                        elif fecha_nac is None and _texto_limpio(fecha_raw):
+                            resultados['errores'].append(
+                                f"Fila {fila}: fecha de nacimiento no reconocida, se carga sin fecha."
+                            )
 
-                        jugador = Jugador(
+                        db.session.add(Jugador(
                             numero_carnet=numero_carnet,
                             nombre=nombre,
                             apellido=apellido,
                             fecha_nacimiento=fecha_nac,
                             club_id=club.id
-                        )
-                        db.session.add(jugador)
+                        ))
+                        db.session.flush()  # detecta duplicados (nombre+club) dentro del savepoint
                         resultados['creados'] += 1
 
                     # Asignar al equipo siempre (tanto jugadores nuevos como ya existentes)
@@ -1727,15 +1835,21 @@ def importar_jugadores_excel():
                                 ))
                         else:
                             resultados['errores'].append(
-                                f"Fila {idx + 2}: Jugador {apellido}, {nombre}: "
-                                f"el equipo '{categoria}' de '{club_nombre}' no existe en la BD."
+                                f"Fila {fila}: Jugador {apellido}, {nombre}: "
+                                f"el equipo '{categoria[:30]}' de '{club_nombre[:60]}' no existe en la BD."
                             )
 
                     sp.commit()
 
-                except Exception as e:
+                except IntegrityError:
                     sp.rollback()
-                    resultados['errores'].append(f"Fila {idx + 2}: {str(e)}")
+                    resultados['errores'].append(
+                        f"Fila {fila}: ya existe un jugador con ese nombre en el club, se omite."
+                    )
+                except Exception:
+                    sp.rollback()
+                    current_app.logger.exception("Error importando la fila %s", fila)
+                    resultados['errores'].append(f"Fila {fila}: no se pudo procesar, se omite.")
 
             db.session.commit()
 
@@ -1747,11 +1861,15 @@ def importar_jugadores_excel():
                 msg += f" {len(resultados['errores'])} advertencias."
             flash(msg, "success" if not resultados['errores'] else "warning")
 
-        except Exception as e:
+        except ImportacionInvalida as e:
             db.session.rollback()
-            print("❌ ERROR importar_jugadores_excel:", e)
-            flash(f"Error al procesar el archivo: {str(e)}", "danger")
-            resultados = {'creados': 0, 'omitidos': 0, 'errores': [str(e)]}
+            flash(str(e), "danger")
+            return redirect(url_for('views.importar_jugadores_excel'))
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Error inesperado en importar_jugadores_excel")
+            flash("Ocurrió un error al procesar el archivo. Revisá el formato e intentá de nuevo.", "danger")
+            resultados = {'creados': 0, 'omitidos': 0, 'errores': []}
 
         return render_template(
             'plantillasAdmin/importar_jugadores_excel.html',
