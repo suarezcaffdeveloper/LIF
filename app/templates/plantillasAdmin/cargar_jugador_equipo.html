@@ -24,6 +24,7 @@
     <div class="ad-card-head"><h2>Datos de asignación</h2></div>
 
     <form class="ad-form" id="form-asignar" method="POST" action="{{ url_for('views.asignar_jugador_categoria') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
       <div class="ad-field">
         <label for="club_id">Club</label>

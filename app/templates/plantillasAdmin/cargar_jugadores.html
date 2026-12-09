@@ -30,6 +30,7 @@
   <div class="ad-card">
     <div class="ad-card-head"><h2>Datos del jugador</h2></div>
     <form class="ad-form" method="POST" action="{{ url_for('views.cargar_jugadores') }}" enctype="multipart/form-data">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="ad-cols-2">
         <div class="ad-field">
           <label for="numeroCarnet">Carnet Nº</label>

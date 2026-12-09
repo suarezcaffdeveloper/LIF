@@ -17,6 +17,7 @@
 
 <main class="auth">
   <form method="POST" class="auth-card">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
     <a href="{{ url_for('views.index') }}" class="logo" aria-label="Volver al inicio">
       <img src="{{ url_for('static', filename=liga.logo) }}" alt="">
       <div><b>{{ liga.nombre_corto }}</b><small>{{ liga.nombre }}</small></div>

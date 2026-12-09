@@ -222,6 +222,7 @@
   </div>
 
   <form method="POST" class="auth-card">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div class="auth-logo">
       {% set n = liga.nombre_corto %}{% set i = liga.resaltar_letra %}

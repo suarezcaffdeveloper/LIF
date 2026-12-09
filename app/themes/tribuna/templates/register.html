@@ -28,6 +28,7 @@
     <h1>Crear cuenta</h1>
 
     <form method="POST" class="auth-form">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="field"><input type="text" name="nombre" placeholder="Nombre completo" value="{{ nombre }}" autocomplete="name" required></div>
       <div class="field"><input type="email" name="email" placeholder="Email" value="{{ email }}" autocomplete="email" required></div>
       <div class="field">

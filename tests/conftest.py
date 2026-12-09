@@ -9,6 +9,8 @@ os.environ["SECRET_KEY"] = "test-secret"
 os.environ["CACHE_PAGINAS_SEGUNDOS"] = "0"
 os.environ.setdefault("LIGA", "lif")
 
+import re  # noqa: E402
+
 import pytest  # noqa: E402
 
 from app import create_app  # noqa: E402
@@ -51,8 +53,20 @@ def _crear_usuario(app, email, rol):
         db.session.commit()
 
 
+_RE_TOKEN = re.compile(r'name="csrf_token"\s+value="([^"]+)"')
+
+
+def token_de(c, ruta="/login"):
+    """Token CSRF de la sesión del cliente, leído del primer formulario de `ruta`."""
+    html = c.get(ruta).get_data(as_text=True)
+    m = _RE_TOKEN.search(html)
+    assert m, f"{ruta} no trae csrf_token"
+    return m.group(1)
+
+
 def _login(c, email):
-    return c.post("/login", data={"email": email, "password": "clave-segura-123"})
+    return c.post("/login", data={"email": email, "password": "clave-segura-123",
+                                  "csrf_token": token_de(c, "/login")})
 
 
 @pytest.fixture
@@ -72,10 +86,8 @@ def periodista(app):
 
 @pytest.fixture
 def token(admin):
-    """Token CSRF de la sesión del admin (se emite al abrir /cargar_clubes)."""
-    admin.get("/cargar_clubes")
-    with admin.session_transaction() as s:
-        return s["_csrf_clubes"]
+    """Token CSRF de la sesión del admin (se lee de /cargar_clubes)."""
+    return token_de(admin, "/cargar_clubes")
 
 
 @pytest.fixture

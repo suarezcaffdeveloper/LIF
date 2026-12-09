@@ -23,7 +23,7 @@
 <div class="ad-card">
   <div class="ad-card-head"><h2>Nuevo club</h2></div>
   <form class="ad-form" id="form-alta" action="{{ url_for('views.cargar_clubes') }}" method="POST" enctype="multipart/form-data">
-    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div class="ad-field">
       <label for="nombre">Nombre del Club</label>
@@ -99,7 +99,7 @@
                     action="{{ url_for('views.baja_club' if club.activo else 'views.alta_club', club_id=club.id) }}"
                     data-accion="{{ 'baja' if club.activo else 'alta' }}"
                     data-nombre="{{ club.nombre }}">
-                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 {% if club.activo %}
                   <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Dar de baja</button>
                 {% else %}
@@ -123,7 +123,7 @@
   <div class="ad-modal" role="dialog" aria-modal="true" aria-labelledby="modal-editar-titulo">
     <h2 id="modal-editar-titulo">Editar club</h2>
     <form class="ad-form cl-modal-form" id="form-editar" method="POST" enctype="multipart/form-data">
-      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="ad-field">
         <label for="edit-nombre">Nombre</label>
         <input type="text" id="edit-nombre" name="nombre" maxlength="150" required>

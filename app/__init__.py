@@ -1,4 +1,4 @@
-from flask import Flask, g, has_request_context, request, session
+from flask import Flask, g, has_request_context, jsonify, request, session
 import re
 import os
 import time
@@ -9,6 +9,7 @@ from flask_migrate import Migrate
 from flask_login import LoginManager, user_logged_in, user_logged_out
 from flask_mail import Mail
 from flask_compress import Compress
+from flask_wtf.csrf import CSRFProtect, CSRFError
 from app.commands import create_admin, reset_demo_db, seed_liga_demo, _seed_demo_data
 import cloudinary
 import cloudinary.uploader
@@ -21,6 +22,7 @@ from dataclasses import replace
 from .temas import AppConTemas, cargar_tema, tema_actual, contexto_escaparate
 
 mail = Mail()
+csrf = CSRFProtect()
 
 load_dotenv()
 DATABASE_URL = os.getenv("DATABASE_URL")
@@ -110,7 +112,58 @@ def create_app():
     if not escaparate:  # en modo escaparate, cargar_tema ya dejó el tema por defecto (siempre uno visible)
         app.config["TEMA"] = tema
 
-    app.config["SECRET_KEY"] = os.environ.get("SECRET_KEY", "dev-secret")
+    # La clave firma las sesiones y los tokens CSRF: sin ella (o con un valor público
+    # conocido) cualquiera podría falsificar una sesión de administrador.
+    secret_key = os.environ.get("SECRET_KEY", "").strip()
+    if not secret_key or secret_key == "dev-secret":
+        raise RuntimeError("SECRET_KEY no está definida (o usa el valor inseguro 'dev-secret')")
+    app.config["SECRET_KEY"] = secret_key
+
+    # -----------------------
+    # SEGURIDAD: cookies, tamaño de subidas, CSRF y cabeceras
+    # -----------------------
+    # Tope global del cuerpo de cualquier request (el Excel de jugadores y las imágenes
+    # tienen sus propios límites más chicos; esto corta lo demás antes de leerlo en memoria).
+    app.config["MAX_CONTENT_LENGTH"] = int(os.environ.get("MAX_CONTENT_MB", 8)) * 1024 * 1024
+
+    en_produccion = os.environ.get("COOKIE_SECURE", "1" if os.environ.get("RENDER") else "0") == "1"
+    app.config["SESSION_COOKIE_HTTPONLY"] = True
+    app.config["REMEMBER_COOKIE_HTTPONLY"] = True
+    if not escaparate:  # el escaparate ya fijó SameSite=None; Secure para viajar dentro de un iframe
+        app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+        app.config["SESSION_COOKIE_SECURE"] = en_produccion
+        app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
+        app.config["REMEMBER_COOKIE_SECURE"] = en_produccion
+
+    # CSRF global: todo POST/PUT/PATCH/DELETE necesita token (campo `csrf_token` o cabecera
+    # X-CSRFToken / X-CSRF-Token). El token no vence con el tiempo, solo con la sesión.
+    app.config["WTF_CSRF_TIME_LIMIT"] = None
+    csrf.init_app(app)
+
+    @app.errorhandler(CSRFError)
+    def _csrf_invalido(e):
+        if request.path.startswith("/api/") or request.is_json or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({"error": "Sesión vencida o token inválido. Recargá la página."}), 403
+        return "Solicitud rechazada: falta o venció el token de seguridad. Volvé atrás y recargá la página.", 403
+
+    @app.errorhandler(413)
+    def _demasiado_grande(e):
+        limite = app.config["MAX_CONTENT_LENGTH"] // (1024 * 1024)
+        if request.path.startswith("/api/") or request.headers.get("X-Requested-With") == "XMLHttpRequest":
+            return jsonify({"error": f"El archivo supera el máximo de {limite} MB."}), 413
+        return f"El archivo supera el máximo de {limite} MB.", 413
+
+    @app.after_request
+    def _cabeceras_seguridad(resp):
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        # En modo escaparate la landing incrusta la demo en un iframe: no se bloquea el embebido.
+        if not escaparate:
+            resp.headers.setdefault("X-Frame-Options", "SAMEORIGIN")
+            resp.headers.setdefault("Content-Security-Policy", "frame-ancestors 'self'")
+        if en_produccion:
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
+        return resp
 
     # -----------------------
     # DATABASE

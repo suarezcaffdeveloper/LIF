@@ -54,6 +54,7 @@
   </div>
 
   <form class="ad-form" method="POST" enctype="multipart/form-data" onsubmit="onSubmit(this)">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
     <div id="panel-sheets" class="source-panel active">
       <input type="hidden" name="fuente" id="fuente-sheets" value="sheets">

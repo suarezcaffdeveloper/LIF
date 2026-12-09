@@ -17,7 +17,7 @@
 {% block content %}
 <div class="ad-card">
       <form class="ad-form" method="POST" action="{{ url_for('views.cargar_equipos') }}">
-        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
 
         <div class="ad-field">
           <label for="club_id">Club</label>
@@ -76,7 +76,7 @@
                       action="{{ url_for('views.baja_equipo' if e.activo else 'views.alta_equipo', equipo_id=e.id) }}"
                       data-accion="{{ 'baja' if e.activo else 'alta' }}"
                       data-nombre="{{ club.nombre }} · {{ labels.get(e.categoria, e.categoria) }}">
-                  <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                   {% if e.activo %}
                     <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Dar de baja</button>
                   {% else %}

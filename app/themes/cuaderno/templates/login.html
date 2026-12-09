@@ -24,6 +24,7 @@
     <h1>Ingresar</h1>
 
     <form method="POST" action="{{ url_for('views.login') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="campo"><input type="email" name="email" placeholder="Email" autocomplete="email" required></div>
       <div class="campo">
         <input type="password" id="password" name="password" placeholder="Contraseña" autocomplete="current-password" required>
@@ -33,6 +34,7 @@
     </form>
 
     <form method="POST" action="{{ url_for('views.login') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="email" value="{{ liga.email_demo }}">
       <input type="hidden" name="password" value="demo123">
       <button type="submit" class="btn-demo">Probar la demo con el panel de administrador</button>

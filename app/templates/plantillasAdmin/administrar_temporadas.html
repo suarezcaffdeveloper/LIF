@@ -21,6 +21,7 @@
   <div class="ad-card">
     <div class="ad-card-head"><h2>Nueva temporada</h2></div>
     <form class="ad-form" method="POST" action="{{ url_for('views.crear_temporada') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="ad-field">
         <label for="nombre">Año de la temporada</label>
         <input type="text" id="nombre" name="nombre" placeholder="Ej: 2026" required>
@@ -36,6 +37,7 @@
         <div class="torneos-grid">
           {% for torneo in torneos %}
             <form method="POST" action="{{ url_for('views.activar_torneo', torneo_id=torneo.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
               <button type="submit" class="ad-btn btn-torneo {% if torneo.activo %}activo{% endif %}">{{ torneo.nombre }}</button>
             </form>
           {% endfor %}
@@ -64,6 +66,7 @@
               <td>
                 {% if not t.activa %}
                   <form method="POST" action="{{ url_for('views.activar_temporada', temporada_id=t.id) }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                     <button type="submit" class="ad-btn ad-btn-sm btn-torneo">Activar</button>
                   </form>
                 {% endif %}

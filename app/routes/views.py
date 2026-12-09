@@ -20,7 +20,6 @@ import cloudinary
 import cloudinary.uploader
 import io
 import os
-import hmac
 import datetime as dt
 import string
 import secrets
@@ -1151,30 +1150,10 @@ def generar_capturas_manual():
 # ------------------------- CLUBES (alta, edición, baja/alta) -------------------------#
 # Los clubes no se eliminan: se dan de baja (activo=False) cuando no participan de una
 # temporada y se vuelven a dar de alta después, conservando todo su historial.
-# CSRF: token por sesión, validado solo en estas rutas (pendiente: CSRF global).
+# CSRF: lo valida CSRFProtect (Flask-WTF) de forma global, ver app/__init__.py.
 CLUB_NOMBRE_MAX = 150
 CLUB_LOCALIDAD_MAX = 120
 ESCUDO_MAX_BYTES = 2 * 1024 * 1024  # 2 MB
-
-
-def _csrf_token_club():
-    token = session.get("_csrf_clubes")
-    if not token:
-        token = secrets.token_urlsafe(32)
-        session["_csrf_clubes"] = token
-    return token
-
-
-def csrf_club(f):
-    """Exige un token CSRF válido en el POST (campo `csrf_token` o cabecera X-CSRF-Token)."""
-    @wraps(f)
-    def wrapper(*args, **kwargs):
-        esperado = session.get("_csrf_clubes", "")
-        recibido = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
-        if not esperado or not hmac.compare_digest(str(esperado), str(recibido)):
-            abort(403)
-        return f(*args, **kwargs)
-    return wrapper
 
 
 def _validar_escudo(archivo, que="escudo"):
@@ -1242,11 +1221,9 @@ def cargar_clubes():
     return render_template(
         "plantillasAdmin/cargar_clubes.html",
         clubes=clubes,
-        csrf_token=_csrf_token_club(),
     )
 
 
-@csrf_club
 def _alta_club():
     nombre, localidad, error = _datos_club_form()
     archivo = request.files.get("escudo")
@@ -1281,7 +1258,6 @@ def _alta_club():
 
 @views.route("/clubes/<int:club_id>/editar", methods=["POST"])
 @admin_required
-@csrf_club
 def editar_club(club_id):
     club = Club.query.get_or_404(club_id)
     nombre, localidad, error = _datos_club_form()
@@ -1318,7 +1294,6 @@ def editar_club(club_id):
 
 @views.route("/clubes/<int:club_id>/baja", methods=["POST"])
 @admin_required
-@csrf_club
 def baja_club(club_id):
     club = Club.query.get_or_404(club_id)
     club.activo = False
@@ -1329,7 +1304,6 @@ def baja_club(club_id):
 
 @views.route("/clubes/<int:club_id>/alta", methods=["POST"])
 @admin_required
-@csrf_club
 def alta_club(club_id):
     club = Club.query.get_or_404(club_id)
     club.activo = True
@@ -1372,11 +1346,9 @@ def cargar_equipos():
         categorias=CATEGORIAS_EQUIPO,
         labels=CATEGORIAS_EQUIPO_LABEL,
         club_seleccionado=request.args.get("club", type=int),
-        csrf_token=_csrf_token_club(),
     )
 
 
-@csrf_club
 def _alta_equipo():
     try:
         club_id = int(request.form.get("club_id"))
@@ -1427,14 +1399,12 @@ def _cambiar_estado_equipo(equipo_id, activo):
 
 @views.route("/equipos/<int:equipo_id>/baja", methods=["POST"])
 @admin_required
-@csrf_club
 def baja_equipo(equipo_id):
     return _cambiar_estado_equipo(equipo_id, False)
 
 
 @views.route("/equipos/<int:equipo_id>/alta", methods=["POST"])
 @admin_required
-@csrf_club
 def alta_equipo(equipo_id):
     return _cambiar_estado_equipo(equipo_id, True)
 

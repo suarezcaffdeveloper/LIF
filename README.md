@@ -536,7 +536,7 @@ Mejoras coherentes identificadas a partir del análisis del proyecto actual:
 | **Edición de resultados** | Corrección de resultados ya cargados con log de auditoría |
 | **Autenticación 2FA** | Segundo factor de autenticación para el rol administrador |
 | **Tests automatizados** | Ya hay tests de clubes en `tests/` (`pip install -r requirements-dev.txt` y `pytest`). Falta ampliarlos al resto del sistema |
-| **CSRF global** | Pendiente: hoy solo las acciones de clubes (alta, editar, baja/alta) validan token CSRF (`csrf_club` en `app/routes/views.py`). Proteger todos los formularios y llamadas `fetch` del sistema, por ejemplo con Flask-WTF |
+| **CSRF global** | Hecho (Etapa 0): `CSRFProtect` de Flask-WTF valida todo POST. Formularios: `<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">`; `fetch`: el wrapper de `base_admin.html` agrega `X-CSRFToken` solo |
 | **Paginación** | Paginación en noticias, videos y listados largos |
 | **Exportación de datos** | Exportar tabla de posiciones y goleadores a PDF o Excel |
 | **Gestión de sanciones** | Módulo para registrar suspensiones por acumulación de tarjetas |

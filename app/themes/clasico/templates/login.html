@@ -267,6 +267,7 @@
     <h2 class="auth-title">Iniciar sesión</h2>
 
     <form method="POST" action="{{ url_for('views.login') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <div class="auth-field">
         <input type="email" name="email" placeholder="Email" required>
       </div>
@@ -280,6 +281,7 @@
     </form>
 
     <form method="POST" action="{{ url_for('views.login') }}">
+<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
       <input type="hidden" name="email" value="{{ liga.email_demo }}">
       <input type="hidden" name="password" value="demo123">
       <button type="submit" class="btn-demo">🧪 Probar demo (vista de administrador)</button>

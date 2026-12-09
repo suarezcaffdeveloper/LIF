@@ -5,6 +5,7 @@ import pytest
 from app.database.db import db
 from app.models.models import Club, Equipo
 from app.ligas import LIGA
+from conftest import token_de
 
 PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 64
 JPG = b"\xff\xd8\xff\xe0" + b"\x00" * 64
@@ -39,15 +40,16 @@ class TestPermisos:
 
     def test_anonimo_no_accede(self, cliente, crear_club):
         crear_club()
+        tk = token_de(cliente)  # con token válido, lo que frena el pedido es la falta de login
         for ruta in self.RUTAS:
-            r = cliente.post(ruta, data={"nombre": "x"})
+            r = cliente.post(ruta, data={"nombre": "x", "csrf_token": tk})
             assert r.status_code in (302, 401), ruta
             assert "login" in r.headers.get("Location", "").lower() or r.status_code == 401
         assert cliente.get("/cargar_clubes").status_code in (302, 401)
 
     def test_periodista_no_accede(self, periodista, crear_club):
         id_ = crear_club()
-        r = periodista.post(f"/clubes/{id_}/baja", data={"csrf_token": "x"})
+        r = periodista.post(f"/clubes/{id_}/baja", data={"csrf_token": token_de(periodista)})
         assert r.status_code == 302
         r = periodista.get("/cargar_clubes")
         assert r.status_code == 302
