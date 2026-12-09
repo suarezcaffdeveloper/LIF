@@ -19,6 +19,8 @@ from werkzeug.utils import secure_filename
 import cloudinary
 import cloudinary.uploader
 import io
+import unicodedata
+from flask import send_file
 import os
 import datetime as dt
 import string
@@ -1201,6 +1203,84 @@ def admin_capturas():
         tipos_label=TIPOS_CAPTURA_LABEL,
         bloques=list(BLOQUES_CATEGORIAS.keys()),
     )
+
+
+def _slug_archivo(texto):
+    """Nombre de archivo seguro: sin tildes, espacios ni caracteres raros."""
+    base = unicodedata.normalize('NFKD', str(texto)).encode('ascii', 'ignore').decode('ascii')
+    return re.sub(r'[^A-Za-z0-9]+', '-', base).strip('-') or 'captura'
+
+
+def _bajar_captura(captura):
+    """Descarga los bytes de la imagen guardada en Cloudinary (URL de nuestra base)."""
+    resp = requests.get(captura.cloudinary_url, timeout=15)
+    resp.raise_for_status()
+    return resp.content
+
+
+def _capturas_temporada_activa(**filtros):
+    temporada = Temporada.query.filter_by(activa=True).first()
+    if not temporada:
+        return []
+    return (
+        CapturaJornada.query
+        .filter_by(temporada_id=temporada.id, **filtros)
+        .order_by(CapturaJornada.categoria, CapturaJornada.tipo)
+        .all()
+    )
+
+
+@views.route('/admin/capturas/<int:captura_id>/descargar')
+@admin_required
+def descargar_captura(captura_id):
+    temporada = Temporada.query.filter_by(activa=True).first()
+    captura = (
+        CapturaJornada.query.filter_by(id=captura_id, temporada_id=temporada.id).first()
+        if temporada else None
+    )
+    if not captura:
+        abort(404)
+    try:
+        contenido = _bajar_captura(captura)
+    except requests.RequestException:
+        current_app.logger.exception("No se pudo bajar la captura %s", captura_id)
+        abort(502)
+    nombre = f"Jornada{captura.jornada}_{_slug_archivo(captura.categoria)}_{captura.tipo}.png"
+    return send_file(io.BytesIO(contenido), mimetype='image/png', as_attachment=True, download_name=nombre)
+
+
+@views.route('/admin/capturas/descargar')
+@admin_required
+def descargar_capturas_zip():
+    bloque = (request.args.get('bloque') or '').strip().lower()
+    categoria = (request.args.get('categoria') or '').strip()
+    if bloque not in BLOQUES_CATEGORIAS:
+        abort(400)
+    try:
+        jornada = _entero_positivo(request.args.get('jornada') or '', JORNADA_MAX)
+    except ValueError:
+        abort(400)
+
+    filtros = {'bloque': bloque, 'jornada': jornada}
+    if categoria:
+        filtros['categoria'] = categoria
+    capturas = _capturas_temporada_activa(**filtros)
+    if not capturas:
+        abort(404)
+
+    buffer = io.BytesIO()
+    try:
+        with zipfile.ZipFile(buffer, 'w', zipfile.ZIP_STORED) as zf:
+            for c in capturas:
+                ruta = f"{c.tipo}.png" if categoria else f"{_slug_archivo(c.categoria)}/{c.tipo}.png"
+                zf.writestr(ruta, _bajar_captura(c))
+    except requests.RequestException:
+        current_app.logger.exception("No se pudo armar el ZIP de capturas")
+        abort(502)
+    buffer.seek(0)
+
+    nombre = f"Jornada{jornada}_{_slug_archivo(categoria) if categoria else bloque.capitalize()}.zip"
+    return send_file(buffer, mimetype='application/zip', as_attachment=True, download_name=nombre)
 
 
 @views.route('/admin/capturas/generar', methods=['POST'])

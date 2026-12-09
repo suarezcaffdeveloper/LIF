@@ -7,9 +7,18 @@
 <style>
 .cap-form { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 16px; align-items: end; }
   .grupo-jornada { margin-top: 34px; }
-  .grupo-header h2 { font-size: 17px; font-weight: 700; margin-bottom: 14px; }
+  .grupo-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
+  .grupo-header h2 { font-size: 17px; font-weight: 700; margin: 0; }
   .categoria-block + .categoria-block { margin-top: 20px; }
-  .categoria-titulo { font-size: 13.5px; font-weight: 600; color: var(--muted); margin-bottom: 10px; }
+  .categoria-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
+  .categoria-titulo { font-size: 13.5px; font-weight: 600; color: var(--muted); }
+  .cap-zip { display: inline-flex; align-items: center; gap: 6px; min-height: 40px; padding: 0 14px; font-size: 13px; font-weight: 600; color: var(--text, inherit); text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); transition: border-color .15s, box-shadow .15s; }
+  .cap-zip:hover { border-color: var(--acento-sombra); box-shadow: var(--sombra); }
+  .cap-zip-sm { min-height: 36px; padding: 0 12px; font-size: 12.5px; }
+  .captura-card { position: relative; }
+  .captura-ver { display: block; }
+  .captura-dl { position: absolute; top: 8px; right: 8px; width: 40px; height: 40px; display: grid; place-items: center; color: #fff; background: rgba(17, 17, 17, .72); border-radius: 999px; backdrop-filter: blur(4px); transition: background .15s, transform .15s; }
+  .captura-dl:hover, .captura-dl:focus-visible { background: rgba(17, 17, 17, .92); transform: scale(1.06); }
   .capturas-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; }
   .captura-card { display: block; text-decoration: none; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; transition: border-color .15s, transform .15s, box-shadow .15s; }
   .captura-card:hover { border-color: var(--acento-sombra); transform: translateY(-2px); box-shadow: var(--sombra); }
@@ -20,6 +29,7 @@
 {% endblock %}
 
 {% block content %}
+{% set dl_icon %}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>{% endset %}
 <div class="ad-card">
   <div class="ad-card-head"><h2>Generar o regenerar capturas</h2><p>Elegí el bloque y la jornada.</p></div>
   <form class="ad-form" method="POST" action="{{ url_for('views.generar_capturas_manual') }}">
@@ -51,17 +61,27 @@
     <div class="grupo-jornada">
       <div class="grupo-header">
         <h2>{{ temporada.nombre }} · Jornada {{ jornada }} {{ bloque|capitalize }}</h2>
+        <a class="cap-zip" href="{{ url_for('views.descargar_capturas_zip', bloque=bloque, jornada=jornada) }}">{{ dl_icon }} Descargar todo (.zip)</a>
       </div>
 
       {% for categoria, por_tipo in por_categoria.items() %}
         <div class="categoria-block">
-          <div class="categoria-titulo">{{ categoria|capitalize }}</div>
+          <div class="categoria-head">
+            <div class="categoria-titulo">{{ categoria|capitalize }}</div>
+            <a class="cap-zip cap-zip-sm" href="{{ url_for('views.descargar_capturas_zip', bloque=bloque, jornada=jornada, categoria=categoria) }}">{{ dl_icon }} Descargar ZIP</a>
+          </div>
           <div class="capturas-grid">
             {% for tipo, captura in por_tipo.items() %}
-              <a class="captura-card" href="{{ captura.cloudinary_url }}" target="_blank" rel="noopener">
-                <img src="{{ captura.cloudinary_url }}" alt="{{ tipos_label.get(tipo, tipo) }}">
+              <div class="captura-card">
+                <a class="captura-ver" href="{{ captura.cloudinary_url }}" target="_blank" rel="noopener" title="Ver imagen">
+                  <img src="{{ captura.cloudinary_url }}" alt="{{ tipos_label.get(tipo, tipo) }}" loading="lazy">
+                </a>
+                <a class="captura-dl" href="{{ url_for('views.descargar_captura', captura_id=captura.id) }}"
+                   aria-label="Descargar {{ tipos_label.get(tipo, tipo) }}" title="Descargar">
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>
+                </a>
                 <div class="label">{{ tipos_label.get(tipo, tipo) }}</div>
-              </a>
+              </div>
             {% endfor %}
           </div>
         </div>
