@@ -1,4 +1,4 @@
-from flask import Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
+from flask import session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
      EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada
@@ -20,6 +20,7 @@ import cloudinary
 import cloudinary.uploader
 import io
 import os
+import hmac
 import datetime as dt
 import string
 import secrets
@@ -89,7 +90,7 @@ def health():
 @views.route('/')
 @cache_publico
 def index():
-    clubes = Club.query.all()
+    clubes = Club.query.filter(Club.activo.is_(True)).all()
 
     # Últimas 6 noticias ordenadas por fecha
     noticias = Noticia.query.order_by(Noticia.fecha_publicacion.desc()).limit(3).all()
@@ -188,7 +189,7 @@ def _datos_portada():
 @views.route('/club/<int:club_id>')
 @cache_publico
 def club_plantel(club_id):
-    club = Club.query.get_or_404(club_id)
+    club = Club.query.filter_by(id=club_id, activo=True).first_or_404()
 
     CATEGORIAS = LIGA.slugs_categorias
     LABELS = {c.slug: c.etiqueta_larga for c in LIGA.categorias}
@@ -497,7 +498,7 @@ def consulta_estadistica(columna, categoria, limite=15):
             Club.nombre.label("club_nombre"),
             func.coalesce(func.sum(columna), 0).label("total")
         )
-        .join(Club, Club.id == Jugador.club_id)
+        .join(Club, and_(Club.id == Jugador.club_id, Club.activo.is_(True)))
         .outerjoin(EstadoJugadorPartido, EstadoJugadorPartido.id_jugador == Jugador.numero_carnet)
         .outerjoin(Partido, Partido.id == EstadoJugadorPartido.id_partido)
         .outerjoin(Torneo, Partido.torneo_id == Torneo.id)
@@ -528,7 +529,7 @@ def consulta_estadistica(columna, categoria, limite=15):
                 Club.nombre.label("club_nombre"),
                 literal(0).label("total")   # ✅ CORRECTO
             )
-            .join(Club, Club.id == Jugador.club_id)
+            .join(Club, and_(Club.id == Jugador.club_id, Club.activo.is_(True)))
             .order_by(func.random())
             .limit(limite)
             .all()
@@ -645,7 +646,7 @@ def recalcular_tabla_posiciones(categoria):
     equipos = (
         db.session.query(Equipo)
         .join(Club, Equipo.club_id == Club.id)
-        .filter(func.lower(Equipo.categoria) == categoria)
+        .filter(func.lower(Equipo.categoria) == categoria, Club.activo.is_(True))
         .all()
     )
 
@@ -952,7 +953,7 @@ def _estado_liga():
     """Resumen para el inicio del panel: temporada y torneo activos, partidos y clubes."""
     temporada = Temporada.query.filter_by(activa=True).first()
     torneo = Torneo.query.filter_by(activo=True).first()
-    estado = {"temporada": temporada, "torneo": torneo, "clubes": Club.query.count(),
+    estado = {"temporada": temporada, "torneo": torneo, "clubes": Club.query.filter(Club.activo.is_(True)).count(),
               "jugados": 0, "pendientes": 0}
     if torneo:
         estado["jugados"] = Partido.query.filter_by(torneo_id=torneo.id, jugado=True).count()
@@ -1146,45 +1147,194 @@ def generar_capturas_manual():
 
 
 
+# ------------------------- CLUBES (alta, edición, baja/alta) -------------------------#
+# Los clubes no se eliminan: se dan de baja (activo=False) cuando no participan de una
+# temporada y se vuelven a dar de alta después, conservando todo su historial.
+# CSRF: token por sesión, validado solo en estas rutas (pendiente: CSRF global).
+CLUB_NOMBRE_MAX = 150
+CLUB_LOCALIDAD_MAX = 120
+ESCUDO_MAX_BYTES = 2 * 1024 * 1024  # 2 MB
+
+
+def _csrf_token_club():
+    token = session.get("_csrf_clubes")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_clubes"] = token
+    return token
+
+
+def csrf_club(f):
+    """Exige un token CSRF válido en el POST (campo `csrf_token` o cabecera X-CSRF-Token)."""
+    @wraps(f)
+    def wrapper(*args, **kwargs):
+        esperado = session.get("_csrf_clubes", "")
+        recibido = request.form.get("csrf_token") or request.headers.get("X-CSRF-Token", "")
+        if not esperado or not hmac.compare_digest(str(esperado), str(recibido)):
+            abort(403)
+        return f(*args, **kwargs)
+    return wrapper
+
+
+def _validar_escudo(archivo):
+    """Devuelve un mensaje de error si el archivo no es una imagen válida, o None."""
+    if not archivo or not archivo.filename:
+        return None
+    if not allowed_file(archivo.filename):
+        return "El escudo debe ser una imagen JPG, PNG o WEBP."
+    cabecera = archivo.stream.read(16)
+    archivo.stream.seek(0, os.SEEK_END)
+    tamano = archivo.stream.tell()
+    archivo.stream.seek(0)
+    es_imagen = (
+        cabecera.startswith(b"\x89PNG\r\n\x1a\n")
+        or cabecera.startswith(b"\xff\xd8\xff")
+        or (cabecera[:4] == b"RIFF" and cabecera[8:12] == b"WEBP")
+    )
+    if not es_imagen:
+        return "El archivo del escudo no es una imagen válida."
+    if tamano > ESCUDO_MAX_BYTES:
+        return "El escudo supera el máximo de 2 MB."
+    return None
+
+
+def _subir_escudo(archivo):
+    """Sube el escudo a Cloudinary y devuelve su URL (None en demo o si falla)."""
+    if LIGA.demo:
+        flash("En la demo no se guardan imágenes.", "info")
+        return None
+    try:
+        resultado = cloudinary.uploader.upload(archivo, folder="escudosclubes")
+        return resultado.get("secure_url")
+    except Exception:
+        current_app.logger.exception("Falló la subida del escudo a Cloudinary")
+        return False
+
+
+def _datos_club_form():
+    """Lee y normaliza nombre/localidad. Devuelve (nombre, localidad, error)."""
+    nombre = " ".join((request.form.get("nombre") or "").split())
+    localidad = " ".join((request.form.get("localidad") or "").split())
+    if not nombre:
+        return nombre, localidad, "El nombre del club es obligatorio."
+    if len(nombre) > CLUB_NOMBRE_MAX:
+        return nombre, localidad, f"El nombre no puede superar {CLUB_NOMBRE_MAX} caracteres."
+    if len(localidad) > CLUB_LOCALIDAD_MAX:
+        return nombre, localidad, f"La localidad no puede superar {CLUB_LOCALIDAD_MAX} caracteres."
+    return nombre, localidad, None
+
+
+def _club_duplicado(nombre, excluir_id=None):
+    q = Club.query.filter(func.lower(Club.nombre) == nombre.lower())
+    if excluir_id is not None:
+        q = q.filter(Club.id != excluir_id)
+    return q.first() is not None
+
+
 @views.route("/cargar_clubes", methods=["GET", "POST"])
 @admin_required
 def cargar_clubes():
     if request.method == "POST":
-        nombre = request.form.get("nombre")
-        localidad = request.form.get("localidad")
-        archivo = request.files.get("escudo")
+        return _alta_club()
 
-        club_existente = Club.query.filter_by(nombre=nombre).first()
-        if club_existente:
-            flash("El club ya existe en la base de datos.", "danger")
-            return redirect(url_for("views.cargar_clubes"))
+    clubes = Club.query.order_by(Club.activo.desc(), func.lower(Club.nombre)).all()
+    return render_template(
+        "plantillasAdmin/cargar_clubes.html",
+        clubes=clubes,
+        csrf_token=_csrf_token_club(),
+    )
 
-        escudo_url = None
 
-        # Si se subió un archivo
-        if archivo and archivo.filename != "":
-            if LIGA.demo:
-                flash("En la demo no se guardan imágenes: el club se creó sin escudo.", "info")
-            else:
-                resultado = cloudinary.uploader.upload(
-                    archivo,
-                    folder="escudosclubes"  # opcional pero recomendado
-                )
-                escudo_url = resultado.get("secure_url")
+@csrf_club
+def _alta_club():
+    nombre, localidad, error = _datos_club_form()
+    archivo = request.files.get("escudo")
 
-        nuevo_club = Club(
-            nombre=nombre,
-            localidad=localidad,
-            escudo_url=escudo_url
-        )
-
-        db.session.add(nuevo_club)
-        db.session.commit()
-
-        flash("Club cargado correctamente.", "success")
+    if not error:
+        if _club_duplicado(nombre):
+            error = "El club ya existe en la base de datos."
+        else:
+            error = _validar_escudo(archivo)
+    if error:
+        flash(error, "danger")
         return redirect(url_for("views.cargar_clubes"))
 
-    return render_template("plantillasAdmin/cargar_clubes.html")
+    escudo_url = None
+    if archivo and archivo.filename:
+        escudo_url = _subir_escudo(archivo)
+        if escudo_url is False:
+            flash("No se pudo subir el escudo. Intentá de nuevo.", "danger")
+            return redirect(url_for("views.cargar_clubes"))
+
+    db.session.add(Club(nombre=nombre, localidad=localidad or None, escudo_url=escudo_url))
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("El club ya existe en la base de datos.", "danger")
+        return redirect(url_for("views.cargar_clubes"))
+
+    flash("Club cargado correctamente.", "success")
+    return redirect(url_for("views.cargar_clubes"))
+
+
+@views.route("/clubes/<int:club_id>/editar", methods=["POST"])
+@admin_required
+@csrf_club
+def editar_club(club_id):
+    club = Club.query.get_or_404(club_id)
+    nombre, localidad, error = _datos_club_form()
+    archivo = request.files.get("escudo")
+
+    if not error and _club_duplicado(nombre, excluir_id=club.id):
+        error = "Ya existe otro club con ese nombre."
+    if not error:
+        error = _validar_escudo(archivo)
+    if error:
+        flash(error, "danger")
+        return redirect(url_for("views.cargar_clubes"))
+
+    if archivo and archivo.filename:
+        nueva_url = _subir_escudo(archivo)
+        if nueva_url is False:
+            flash("No se pudo subir el escudo. Intentá de nuevo.", "danger")
+            return redirect(url_for("views.cargar_clubes"))
+        if nueva_url:
+            club.escudo_url = nueva_url
+
+    club.nombre = nombre
+    club.localidad = localidad or None
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("Ya existe otro club con ese nombre.", "danger")
+        return redirect(url_for("views.cargar_clubes"))
+
+    flash(f"Club «{club.nombre}» actualizado.", "success")
+    return redirect(url_for("views.cargar_clubes"))
+
+
+@views.route("/clubes/<int:club_id>/baja", methods=["POST"])
+@admin_required
+@csrf_club
+def baja_club(club_id):
+    club = Club.query.get_or_404(club_id)
+    club.activo = False
+    db.session.commit()
+    flash(f"«{club.nombre}» fue dado de baja. Su historial se conserva.", "success")
+    return redirect(url_for("views.cargar_clubes"))
+
+
+@views.route("/clubes/<int:club_id>/alta", methods=["POST"])
+@admin_required
+@csrf_club
+def alta_club(club_id):
+    club = Club.query.get_or_404(club_id)
+    club.activo = True
+    db.session.commit()
+    flash(f"«{club.nombre}» fue dado de alta nuevamente.", "success")
+    return redirect(url_for("views.cargar_clubes"))
 
 
 #-------------------------CARGAR EQUIPOS-----------------------#    
@@ -1192,7 +1342,7 @@ def cargar_clubes():
 @admin_required
 def cargar_equipos():
 
-    clubes = Club.query.order_by(Club.nombre.asc()).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre.asc()).all()
 
     if request.method == "POST":
 
@@ -1210,8 +1360,8 @@ def cargar_equipos():
 
         # Verificar club
         club = Club.query.get(club_id)
-        if not club:
-            flash("El club seleccionado no existe.", "danger")
+        if not club or not club.activo:
+            flash("El club seleccionado no existe o está dado de baja.", "danger")
             return redirect(url_for("views.cargar_equipos"))
 
         # Validar duplicado
@@ -1256,7 +1406,7 @@ def categorias_cargadas(club_id):
 @admin_required
 def cargar_jugadores():
 
-    clubes = Club.query.order_by(Club.nombre).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
 
     if request.method == 'POST':
         numero_carnet = request.form.get('numeroCarnet')
@@ -1408,7 +1558,8 @@ def importar_jugadores_excel():
 
                     # Buscar club por nombre (insensible a mayúsculas)
                     club = Club.query.filter(
-                        func.lower(Club.nombre) == club_nombre.lower()
+                        func.lower(Club.nombre) == club_nombre.lower(),
+                        Club.activo.is_(True)
                     ).first()
                     if not club:
                         resultados['errores'].append(
@@ -1533,7 +1684,7 @@ def obtener_datos_club(club_id):
 @views.route('/asignar_jugador_categoria', methods=['GET', 'POST'])
 @admin_required
 def asignar_jugador_categoria():
-    clubes = Club.query.order_by(Club.nombre).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
 
     if request.method == 'POST':
 
@@ -1642,12 +1793,17 @@ def cargar_fixture_mayores_view():
         flash("No hay temporada activa. Primero cree una temporada.", "danger")
         return redirect(url_for("views.administrar_temporadas_view"))
 
-    clubes = Club.query.order_by(Club.nombre).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
 
     # Traer equipos de mayores normalizando la categoría (trim + lower)
-    equipos = Equipo.query.filter(
-        func.lower(func.trim(Equipo.categoria)).in_(["primera", "reserva"])
-    ).all()
+    equipos = (
+        Equipo.query.join(Club, Equipo.club_id == Club.id)
+        .filter(
+            func.lower(func.trim(Equipo.categoria)).in_(["primera", "reserva"]),
+            Club.activo.is_(True),
+        )
+        .all()
+    )
 
     equipos_por_club = {}
     for e in equipos:
@@ -1657,7 +1813,11 @@ def cargar_fixture_mayores_view():
     # =========================
     # JORNADAS MAYORES
     # =========================
-    total_equipos = Equipo.query.filter(func.lower(func.trim(Equipo.categoria)) == "primera").count()
+    total_equipos = (
+        Equipo.query.join(Club, Equipo.club_id == Club.id)
+        .filter(func.lower(func.trim(Equipo.categoria)) == "primera", Club.activo.is_(True))
+        .count()
+    )
     jornadas_disponibles = []
 
     if total_equipos >= 2:
@@ -1969,11 +2129,13 @@ def generar_fixture_automatico_mayores():
         # ── Clubes con equipo de Primera Y Reserva ────────────────────────
         ids_primera = {
             e.club_id for e in
-            Equipo.query.filter(func.lower(func.trim(Equipo.categoria)) == 'primera').all()
+            Equipo.query.join(Club, Equipo.club_id == Club.id)
+            .filter(func.lower(func.trim(Equipo.categoria)) == 'primera', Club.activo.is_(True)).all()
         }
         ids_reserva = {
             e.club_id for e in
-            Equipo.query.filter(func.lower(func.trim(Equipo.categoria)) == 'reserva').all()
+            Equipo.query.join(Club, Equipo.club_id == Club.id)
+            .filter(func.lower(func.trim(Equipo.categoria)) == 'reserva', Club.activo.is_(True)).all()
         }
         club_ids_validos = list(ids_primera & ids_reserva)
 
@@ -2129,7 +2291,7 @@ def vista_fixture_generado_mayores():
 @views.route('/cargar_fixture_inferiores', methods=['GET'])
 @admin_required
 def cargar_fixture_inferiores():
-    clubes = Club.query.order_by(Club.nombre).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
     total_jornadas = len(clubes) - 1
 
     return render_template(
@@ -4709,7 +4871,7 @@ def vista_crear_partido_playoff():
         .all()
     )
 
-    clubes = Club.query.order_by(Club.nombre).all()
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(Club.nombre).all()
     categorias = ["Primera", "Reserva", "Quinta", "Sexta", "Septima"]
 
     # Traer fases únicas

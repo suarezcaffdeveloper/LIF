@@ -10,6 +10,8 @@ class Club(db.Model):
     nombre = db.Column(db.String(150), nullable=False, unique=True)
     localidad = db.Column(db.String(120), nullable=True)
     escudo_url = db.Column(db.String(300), nullable=True)
+    # False = dado de baja (no participa de la temporada): se oculta y no se ofrece en cargas nuevas
+    activo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
 
     equipos = db.relationship('Equipo', back_populates='club', lazy='select', cascade='all, delete-orphan')
 

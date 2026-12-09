@@ -1,51 +1,239 @@
 {% extends "admin/base_admin.html" %}
-{% block title %}Cargar clubes{% endblock %}
-{% block page_title %}Cargar clubes{% endblock %}
-{% block page_sub %}Sumá un club a la liga con su nombre, localidad y escudo.{% endblock %}
+{% block title %}Clubes{% endblock %}
+{% block page_title %}Clubes{% endblock %}
+{% block page_sub %}Cargá clubes nuevos y administrá los ya cargados: editá sus datos o dalos de baja cuando no participen de una temporada.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .cl-escudo { width: 40px; height: 40px; object-fit: contain; border-radius: 8px; background: var(--surface-2); display: block; }
+  .cl-sin-escudo { width: 40px; height: 40px; border-radius: 8px; background: var(--surface-2); display: grid; place-items: center; color: var(--muted); font-size: 11px; }
+  .cl-nombre { font-weight: 600; }
+  .cl-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .cl-baja td { opacity: .62; }
+  .cl-baja td.cl-acciones-td { opacity: 1; }
+  .cl-edit-previa { width: 64px; height: 64px; object-fit: contain; border-radius: 10px; background: var(--surface-2); }
+  .cl-modal-form > * + * { margin-top: 16px; }
+  @media (max-width: 640px) {
+    .cl-col-localidad { display: none; }
+  }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="ad-card">
-      <form class="ad-form" action="{{ url_for('views.cargar_clubes') }}" method="POST" enctype="multipart/form-data">
+  <div class="ad-card-head"><h2>Nuevo club</h2></div>
+  <form class="ad-form" id="form-alta" action="{{ url_for('views.cargar_clubes') }}" method="POST" enctype="multipart/form-data">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
 
-        <div class="ad-field">
-          <label for="nombre">Nombre del Club</label>
-          <input type="text" id="nombre" name="nombre" placeholder="Ej: Club Atlético Rosario" required>
-        </div>
-
-        <div class="ad-field">
-          <label for="localidad">Localidad</label>
-          <input type="text" id="localidad" name="localidad" placeholder="Ej: Rosario" required>
-        </div>
-
-        <div class="ad-field">
-          <label for="escudo">Escudo del Club</label>
-          <input type="file" id="escudo" name="escudo" accept="image/*">
-          <p class="ad-hint field-hint">Formatos permitidos: JPG, PNG, WEBP</p>
-        </div>
-
-        <div class="ad-form-acciones">
-          <button type="submit" class="ad-btn ad-btn-primario">Guardar Club</button>
-        </div>
-
-      </form>
+    <div class="ad-field">
+      <label for="nombre">Nombre del Club</label>
+      <input type="text" id="nombre" name="nombre" maxlength="150" placeholder="Ej: Club Atlético Rosario" required>
     </div>
+
+    <div class="ad-field">
+      <label for="localidad">Localidad</label>
+      <input type="text" id="localidad" name="localidad" maxlength="120" placeholder="Ej: Rosario" required>
+    </div>
+
+    <div class="ad-field">
+      <label for="escudo">Escudo del Club</label>
+      <input type="file" id="escudo" name="escudo" accept="image/png,image/jpeg,image/webp">
+      <p class="ad-hint field-hint">Formatos permitidos: JPG, PNG, WEBP. Máximo 2 MB.</p>
+    </div>
+
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario">Guardar Club</button>
+    </div>
+  </form>
+</div>
+
+<div class="ad-card">
+  <div class="ad-card-head">
+    <div>
+      <h2>Clubes cargados ({{ clubes|length }})</h2>
+      <p>Un club dado de baja se oculta en la web y en las cargas nuevas, pero conserva su historial. Al darlo de alta vuelve a aparecer.</p>
+    </div>
+  </div>
+
+  {% if clubes %}
+  <div class="ad-tabla-wrap">
+    <table class="ad-tabla">
+      <thead>
+        <tr>
+          <th>Escudo</th>
+          <th>Club</th>
+          <th class="cl-col-localidad">Localidad</th>
+          <th>Estado</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for club in clubes %}
+        <tr class="{{ '' if club.activo else 'cl-baja' }}">
+          <td>
+            {% if club.escudo_url %}
+              <img class="cl-escudo" loading="lazy" src="{{ club.escudo_url | cdn(80) }}" alt="Escudo de {{ club.nombre }}">
+            {% else %}
+              <div class="cl-sin-escudo" aria-hidden="true">—</div>
+            {% endif %}
+          </td>
+          <td class="cl-nombre">{{ club.nombre }}</td>
+          <td class="cl-col-localidad">{{ club.localidad or '—' }}</td>
+          <td>
+            {% if club.activo %}
+              <span class="ad-badge ad-badge-ok">Activo</span>
+            {% else %}
+              <span class="ad-badge ad-badge-danger">De baja</span>
+            {% endif %}
+          </td>
+          <td class="cl-acciones-td">
+            <div class="cl-acciones">
+              <button type="button" class="ad-btn ad-btn-sm js-editar"
+                      data-id="{{ club.id }}"
+                      data-nombre="{{ club.nombre }}"
+                      data-localidad="{{ club.localidad or '' }}"
+                      data-escudo="{{ (club.escudo_url | cdn(120)) if club.escudo_url else '' }}"
+                      data-action="{{ url_for('views.editar_club', club_id=club.id) }}">Editar</button>
+
+              <form method="POST" class="js-estado"
+                    action="{{ url_for('views.baja_club' if club.activo else 'views.alta_club', club_id=club.id) }}"
+                    data-accion="{{ 'baja' if club.activo else 'alta' }}"
+                    data-nombre="{{ club.nombre }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+                {% if club.activo %}
+                  <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Dar de baja</button>
+                {% else %}
+                  <button type="submit" class="ad-btn ad-btn-sm ad-btn-primario">Dar de alta</button>
+                {% endif %}
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <div class="ad-vacio"><strong>Todavía no hay clubes</strong>Cargá el primero con el formulario de arriba.</div>
+  {% endif %}
+</div>
+
+<!-- Modal de edición -->
+<div class="ad-modal-fondo" id="modal-editar" role="presentation">
+  <div class="ad-modal" role="dialog" aria-modal="true" aria-labelledby="modal-editar-titulo">
+    <h2 id="modal-editar-titulo">Editar club</h2>
+    <form class="ad-form cl-modal-form" id="form-editar" method="POST" enctype="multipart/form-data">
+      <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+      <div class="ad-field">
+        <label for="edit-nombre">Nombre</label>
+        <input type="text" id="edit-nombre" name="nombre" maxlength="150" required>
+      </div>
+      <div class="ad-field">
+        <label for="edit-localidad">Localidad</label>
+        <input type="text" id="edit-localidad" name="localidad" maxlength="120">
+      </div>
+      <div class="ad-field">
+        <label for="edit-escudo">Escudo</label>
+        <img id="edit-previa" class="cl-edit-previa" alt="Escudo actual" hidden>
+        <input type="file" id="edit-escudo" name="escudo" accept="image/png,image/jpeg,image/webp">
+        <p class="ad-hint field-hint">Dejalo vacío para conservar el escudo actual. JPG, PNG o WEBP, máx. 2 MB.</p>
+      </div>
+      <div class="ad-modal-acciones">
+        <button type="button" class="ad-btn" id="edit-cancelar">Cancelar</button>
+        <button type="submit" class="ad-btn ad-btn-primario">Guardar cambios</button>
+      </div>
+    </form>
+  </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-    document.addEventListener("DOMContentLoaded", () => {
-      const flashes = document.querySelectorAll(".flash-message");
-      flashes.forEach(flash => {
-        setTimeout(() => {
-          flash.style.opacity = 1;
-          flash.style.transform = "translateY(0)";
-        }, 100);
-        setTimeout(() => {
-          flash.style.opacity = 0;
-          flash.style.transform = "translateY(-12px)";
-          setTimeout(() => flash.remove(), 400);
-        }, 3000);
+(function () {
+  var MAX = 2 * 1024 * 1024;
+  var modal = document.getElementById('modal-editar');
+  var formEditar = document.getElementById('form-editar');
+  var inNombre = document.getElementById('edit-nombre');
+  var inLocalidad = document.getElementById('edit-localidad');
+  var inEscudo = document.getElementById('edit-escudo');
+  var previa = document.getElementById('edit-previa');
+  var nombreOriginal = '';
+  var confirmando = false;
+
+  function aviso(tipo, msg) { window.ElTablonAdmin.aviso(tipo, msg); }
+
+  function archivoInvalido(input) {
+    var f = input.files && input.files[0];
+    if (!f) return null;
+    if (!/\.(png|jpe?g|webp)$/i.test(f.name)) return 'El escudo debe ser una imagen JPG, PNG o WEBP.';
+    if (f.size > MAX) return 'El escudo supera el máximo de 2 MB.';
+    return null;
+  }
+
+  function cerrarModal() { modal.classList.remove('is-abierto'); }
+
+  document.querySelectorAll('.js-editar').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      formEditar.action = btn.dataset.action;
+      nombreOriginal = btn.dataset.nombre;
+      inNombre.value = btn.dataset.nombre;
+      inLocalidad.value = btn.dataset.localidad;
+      inEscudo.value = '';
+      if (btn.dataset.escudo) { previa.src = btn.dataset.escudo; previa.hidden = false; }
+      else { previa.hidden = true; previa.removeAttribute('src'); }
+      modal.classList.add('is-abierto');
+      inNombre.focus();
+    });
+  });
+  document.getElementById('edit-cancelar').addEventListener('click', cerrarModal);
+  modal.addEventListener('click', function (e) { if (e.target === modal) cerrarModal(); });
+  document.addEventListener('keydown', function (e) {
+    // La confirmación tiene su propio Escape; no cerramos el modal debajo.
+    if (e.key === 'Escape' && !confirmando) cerrarModal();
+  });
+
+  /* Editar: validar y pedir confirmación antes de enviar */
+  formEditar.addEventListener('submit', function (e) {
+    if (formEditar.dataset.confirmado === '1') return;
+    e.preventDefault();
+    var err = archivoInvalido(inEscudo);
+    if (err) { aviso('danger', err); return; }
+    if (!inNombre.value.trim()) { aviso('danger', 'El nombre del club es obligatorio.'); return; }
+    confirmando = true;
+    window.ElTablonAdmin.confirmar({
+      titulo: '¿Guardar los cambios?',
+      texto: 'Se va a actualizar el club «' + nombreOriginal + '». El cambio se ve enseguida en toda la web.',
+      aceptar: 'Guardar cambios'
+    }).then(function (ok) {
+      confirmando = false;
+      if (ok) { formEditar.dataset.confirmado = '1'; formEditar.submit(); }
+    });
+  });
+
+  /* Baja / alta: siempre con cartel de confirmación */
+  document.querySelectorAll('.js-estado').forEach(function (form) {
+    form.addEventListener('submit', function (e) {
+      if (form.dataset.confirmado === '1') return;
+      e.preventDefault();
+      var baja = form.dataset.accion === 'baja';
+      window.ElTablonAdmin.confirmar({
+        titulo: baja ? '¿Dar de baja este club?' : '¿Dar de alta este club?',
+        texto: baja
+          ? '«' + form.dataset.nombre + '» dejará de mostrarse en la web y no se podrá elegir en cargas nuevas (equipos, fixtures, jugadores). Su historial no se borra y podés darlo de alta cuando quieras.'
+          : '«' + form.dataset.nombre + '» volverá a mostrarse en la web y a estar disponible en las cargas.',
+        aceptar: baja ? 'Dar de baja' : 'Dar de alta',
+        peligro: baja
+      }).then(function (ok) {
+        if (ok) { form.dataset.confirmado = '1'; form.submit(); }
       });
     });
-  </script>
+  });
+
+  /* Alta: validar el archivo antes de enviar */
+  document.getElementById('form-alta').addEventListener('submit', function (e) {
+    var err = archivoInvalido(document.getElementById('escudo'));
+    if (err) { e.preventDefault(); aviso('danger', err); }
+  });
+})();
+</script>
 {% endblock %}

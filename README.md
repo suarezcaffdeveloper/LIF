@@ -535,7 +535,8 @@ Mejoras coherentes identificadas a partir del análisis del proyecto actual:
 | **Notificaciones push / Telegram** | Alertas de resultados vía bot de Telegram usando n8n |
 | **Edición de resultados** | Corrección de resultados ya cargados con log de auditoría |
 | **Autenticación 2FA** | Segundo factor de autenticación para el rol administrador |
-| **Tests automatizados** | Suite de pruebas unitarias e de integración con `pytest` |
+| **Tests automatizados** | Ya hay tests de clubes en `tests/` (`pip install -r requirements-dev.txt` y `pytest`). Falta ampliarlos al resto del sistema |
+| **CSRF global** | Pendiente: hoy solo las acciones de clubes (alta, editar, baja/alta) validan token CSRF (`csrf_club` en `app/routes/views.py`). Proteger todos los formularios y llamadas `fetch` del sistema, por ejemplo con Flask-WTF |
 | **Paginación** | Paginación en noticias, videos y listados largos |
 | **Exportación de datos** | Exportar tabla de posiciones y goleadores a PDF o Excel |
 | **Gestión de sanciones** | Módulo para registrar suspensiones por acumulación de tarjetas |
