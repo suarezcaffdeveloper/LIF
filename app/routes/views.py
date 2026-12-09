@@ -1916,44 +1916,42 @@ def asignar_jugador_categoria():
 
         es_ajax = request.headers.get("X-Requested-With") == "XMLHttpRequest"
 
-        numero_carnet = request.form.get('numero_carnet')
-        equipo_id = request.form.get('equipo_id')
-
-        if not numero_carnet or not equipo_id:
-            mensaje = "Debe seleccionar un jugador y una categoría."
+        def _responder(mensaje, categoria="danger", codigo=400):
             if es_ajax:
-                return jsonify({"ok": False, "msg": mensaje}), 400
-            flash(mensaje, "danger")
+                return jsonify({"ok": False, "msg": mensaje}), codigo
+            flash(mensaje, categoria)
             return redirect(url_for('views.asignar_jugador_categoria'))
 
-        existe = JugadorEquipo.query.filter_by(
-            numero_carnet=numero_carnet,
-            equipo_id=equipo_id
-        ).first()
+        carnet_raw = (request.form.get('numero_carnet') or '').strip()
+        equipo_raw = (request.form.get('equipo_id') or '').strip()
 
-        if existe:
-            mensaje = "Este jugador ya está asignado a esa categoría."
-            if es_ajax:
-                return jsonify({"ok": False, "msg": mensaje}), 400
-            flash(mensaje, "warning")
-            return redirect(url_for('views.asignar_jugador_categoria'))
+        if not carnet_raw or not equipo_raw:
+            return _responder("Debe seleccionar un jugador y una categoría.")
 
-        nuevo = JugadorEquipo(
-            numero_carnet=numero_carnet,
-            equipo_id=equipo_id
-        )
+        numero_carnet = _carnet_valido(carnet_raw)
+        equipo_ok = equipo_raw.isascii() and equipo_raw.isdigit() and len(equipo_raw) < 10
+        if numero_carnet is None or not equipo_ok:
+            return _responder("Jugador o categoría inválidos.")
 
-        db.session.add(nuevo)
-        db.session.commit()
+        jugador = Jugador.query.get(numero_carnet)
+        equipo = Equipo.query.get(int(equipo_raw))
+        if not jugador:
+            return _responder("El jugador no existe.", codigo=404)
+        if not equipo or not equipo.activo:
+            return _responder("La categoría no existe o está dada de baja.", codigo=404)
 
-        jugador = Jugador.query.filter_by(numero_carnet=numero_carnet).first()
-        nombre_completo = f"{jugador.apellido}, {jugador.nombre}"
+        if JugadorEquipo.query.filter_by(numero_carnet=numero_carnet, equipo_id=equipo.id).first():
+            return _responder("Este jugador ya está asignado a esa categoría.", "warning")
+
+        try:
+            db.session.add(JugadorEquipo(numero_carnet=numero_carnet, equipo_id=equipo.id))
+            db.session.commit()
+        except IntegrityError:  # asignación simultánea
+            db.session.rollback()
+            return _responder("Este jugador ya está asignado a esa categoría.", "warning")
 
         if es_ajax:
-            return jsonify({
-                "ok": True,
-                "nombre": nombre_completo
-            })
+            return jsonify({"ok": True, "nombre": f"{jugador.apellido}, {jugador.nombre}"})
 
         flash("Jugador asignado correctamente.", "success")
         return redirect(url_for('views.asignar_jugador_categoria'))
@@ -1985,9 +1983,9 @@ def jugadores_por_equipo(equipo_id):
 
         return jsonify(jugadores)
 
-    except Exception as e:
-        print("❌ ERROR jugadores_por_equipo:", e)
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        current_app.logger.exception("Error en jugadores_por_equipo")
+        return jsonify({"error": "No se pudieron cargar los jugadores."}), 500
 
 @views.route('/info_jugador/<int:carnet>')
 @admin_required

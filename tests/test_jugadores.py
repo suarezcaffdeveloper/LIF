@@ -117,3 +117,83 @@ class TestFoto:
     def test_foto_enorme(self, app, admin, crear_club):
         r = alta(admin, crear_club(), foto=(io.BytesIO(PNG + b"0" * (2 * 1024 * 1024)), "f.png"))
         assert r.status_code == 200 and jugadores(app) == []
+
+
+# ------------------------------------------------- asignar jugador a equipo
+from app.models.models import Equipo, JugadorEquipo  # noqa: E402
+
+RUTA_ASIG = "/asignar_jugador_categoria"
+AJAX = {"X-Requested-With": "XMLHttpRequest"}
+
+
+@pytest.fixture
+def jugador_y_equipo(app, crear_club):
+    cid = crear_club("Club Uno")
+    with app.app_context():
+        j = Jugador(numero_carnet=50, nombre="Ana", apellido="Gómez", club_id=cid)
+        e = Equipo(club_id=cid, categoria="Primera")
+        db.session.add_all([j, e])
+        db.session.commit()
+        return j.numero_carnet, e.id
+
+
+def asignar(admin, carnet, equipo, ajax=True):
+    return admin.post(RUTA_ASIG, data={"csrf_token": token_de(admin, RUTA_ASIG),
+                                       "numero_carnet": carnet, "equipo_id": equipo},
+                      headers=AJAX if ajax else {})
+
+
+def asignaciones(app):
+    with app.app_context():
+        return JugadorEquipo.query.count()
+
+
+class TestAsignar:
+    def test_asignacion_valida(self, app, admin, jugador_y_equipo):
+        r = asignar(admin, *jugador_y_equipo)
+        assert r.status_code == 200 and r.get_json() == {"ok": True, "nombre": "Gómez, Ana"}
+        assert asignaciones(app) == 1
+
+    def test_sin_ajax_redirige(self, app, admin, jugador_y_equipo):
+        assert asignar(admin, *jugador_y_equipo, ajax=False).status_code == 302
+        assert asignaciones(app) == 1
+
+    def test_duplicada(self, app, admin, jugador_y_equipo):
+        asignar(admin, *jugador_y_equipo)
+        r = asignar(admin, *jugador_y_equipo)
+        assert r.status_code == 400 and r.get_json()["ok"] is False
+        assert asignaciones(app) == 1
+
+    @pytest.mark.parametrize("carnet,equipo", [
+        ("", "1"), ("50", ""), ("abc", "1"), ("50", "abc"), ("-1", "1"), ("50", "-1"),
+        ("1.5", "1"), ("²", "1"), ("99999999999999999999", "1"), ("50", "99999999999999999999"),
+    ])
+    def test_ids_invalidos(self, app, admin, jugador_y_equipo, carnet, equipo):
+        r = asignar(admin, carnet, equipo)
+        assert r.status_code == 400 and r.get_json()["ok"] is False
+        assert asignaciones(app) == 0
+
+    def test_jugador_inexistente_no_da_500(self, app, admin, jugador_y_equipo):
+        r = asignar(admin, "9999", jugador_y_equipo[1])
+        assert r.status_code == 404 and asignaciones(app) == 0
+
+    def test_equipo_inexistente(self, app, admin, jugador_y_equipo):
+        r = asignar(admin, jugador_y_equipo[0], "9999")
+        assert r.status_code == 404 and asignaciones(app) == 0
+
+    def test_equipo_dado_de_baja(self, app, admin, jugador_y_equipo):
+        with app.app_context():
+            db.session.get(Equipo, jugador_y_equipo[1]).activo = False
+            db.session.commit()
+        assert asignar(admin, *jugador_y_equipo).status_code == 404
+        assert asignaciones(app) == 0
+
+    def test_campos_ausentes(self, admin):
+        r = admin.post(RUTA_ASIG, data={"csrf_token": token_de(admin, RUTA_ASIG)}, headers=AJAX)
+        assert r.status_code == 400
+
+
+def test_api_jugadores_por_equipo(admin, app, jugador_y_equipo):
+    asignar(admin, *jugador_y_equipo)
+    r = admin.get(f"/api/jugadores_por_equipo/{jugador_y_equipo[1]}")
+    assert r.get_json()[0]["nombre"] == "Gómez, Ana"
