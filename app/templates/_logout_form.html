@@ -1,0 +1,15 @@
+{#- Cerrar sesión se hace por POST con token CSRF. Los enlaces "Salir" (href a /logout)
+    de cualquier tema envían este formulario oculto, así no hay que cambiar su estilo. -#}
+{% if current_user.is_authenticated %}
+<form id="form-logout" method="POST" action="{{ url_for('views.logout') }}" hidden>
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+</form>
+<script>
+  document.addEventListener("click", function (e) {
+    var a = e.target.closest && e.target.closest('a[href$="/logout"]');
+    if (!a) return;
+    e.preventDefault();
+    document.getElementById("form-logout").submit();
+  });
+</script>
+{% endif %}

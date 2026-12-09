@@ -26,6 +26,8 @@ import secrets
 import re
 import pandas as pd
 from slugify import slugify
+from werkzeug.security import check_password_hash, generate_password_hash
+from app.utils.rate_limit import LimitadorIntentos
 
 views = Blueprint('views', __name__)
 
@@ -45,7 +47,7 @@ def admin_required(f):
             if es_api:
                 return jsonify({"error": "Iniciá sesión para continuar."}), 401
             return current_app.login_manager.unauthorized()
-        if current_user.rol != 'administrador':
+        if (current_user.rol or '').lower().strip() != 'administrador':
             if es_api:
                 return jsonify({"error": "Solo los administradores pueden hacer esto."}), 403
             flash('Acceso denegado. Solo administradores pueden acceder a esta sección.', 'danger')
@@ -841,17 +843,68 @@ def tabla_posiciones(categoria):
 
 # -----------------------------------------
 #LOGIN
+# ---------------- AUTENTICACIÓN: validaciones y límites ----------------
+NOMBRE_MAX = 120
+EMAIL_MAX = 200  # columna Usuario.email
+PASSWORD_MIN = 8
+PASSWORD_MAX = 128
+_RE_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+MENSAJE_LOGIN = "Email o contraseña incorrectos."
+
+_VENTANA_LOGIN = 15 * 60
+_LOGIN_POR_PAR = LimitadorIntentos(5, _VENTANA_LOGIN)       # misma IP + mismo email
+_LOGIN_POR_IP = LimitadorIntentos(20, _VENTANA_LOGIN)       # una IP probando muchos emails
+_LOGIN_POR_EMAIL = LimitadorIntentos(30, _VENTANA_LOGIN)    # ataque distribuido a un email
+_REGISTROS_POR_IP = LimitadorIntentos(10, 60 * 60)
+_HASH_FALSO = generate_password_hash("contrasena-inexistente")  # iguala el tiempo si el email no existe
+
+
+def _ip_cliente():
+    return request.remote_addr or "?"
+
+
+def _validar_nombre_email(nombre, email):
+    """Mensaje de error si el nombre o el email no son válidos, o None."""
+    if not nombre or len(nombre) > NOMBRE_MAX:
+        return f"El nombre es obligatorio y admite hasta {NOMBRE_MAX} caracteres."
+    if len(email) > EMAIL_MAX or not _RE_EMAIL.match(email):
+        return "Ingresá un email válido."
+    return None
+
+
+def _respuesta_429(plantilla, espera, motivo):
+    minutos = max(1, -(-espera // 60))
+    flash(f"{motivo} Probá de nuevo en {minutos} min.", "danger")
+    resp = current_app.make_response((render_template(plantilla), 429))
+    resp.headers["Retry-After"] = str(espera)
+    return resp
+
+
 # ---------------- REGISTRO ----------------
 @views.route('/register', methods=['GET', 'POST'])
 def register():
     if request.method == 'POST':
-        nombre_completo = request.form['nombre']
-        email = request.form['email']
-        password = request.form['password']
-        verifypassword = request.form['verifypassword']
+        nombre_completo = " ".join((request.form.get('nombre') or '').split())
+        email = (request.form.get('email') or '').strip()
+        password = request.form.get('password') or ''
+        verifypassword = request.form.get('verifypassword') or ''
 
         # 🔒 Rol fijo por seguridad
         rol = "usuario"
+
+        # Tope de registros por IP: frena el alta masiva de cuentas.
+        ip = _ip_cliente()
+        espera = _REGISTROS_POR_IP.segundos_de_espera(ip)
+        if espera:
+            return _respuesta_429('register.html', espera, "Demasiados registros desde tu conexión.")
+        _REGISTROS_POR_IP.registrar_fallo(ip)
+
+        error = _validar_nombre_email(nombre_completo, email)
+        if not error and not (PASSWORD_MIN <= len(password) <= PASSWORD_MAX):
+            error = f"La contraseña debe tener entre {PASSWORD_MIN} y {PASSWORD_MAX} caracteres."
+        if error:
+            flash(error, 'warning')
+            return render_template('register.html', nombre=nombre_completo, email=email)
 
         # Validación de contraseñas
         if password != verifypassword:
@@ -902,22 +955,39 @@ def register():
 @views.route('/login', methods=['GET', 'POST'])
 def login():
     if request.method == 'POST':
-        email = request.form.get('email')
-        password = request.form.get('password')
+        email = (request.form.get('email') or '').strip()
+        password = request.form.get('password') or ''
+
+        ip = _ip_cliente()
+        clave_email = email.lower()[:EMAIL_MAX]
+        claves = ((_LOGIN_POR_PAR, (ip, clave_email)), (_LOGIN_POR_IP, ip), (_LOGIN_POR_EMAIL, clave_email))
+        espera = max(lim.segundos_de_espera(k) for lim, k in claves)
+        if espera:
+            return _respuesta_429('login.html', espera, "Demasiados intentos fallidos.")
 
         try:
             usuario = Usuario.query.filter_by(email=email).first()
 
-            if not usuario:
-                flash("El email no está registrado.", "warning")
+            # Mismo mensaje y mismo costo de CPU exista o no el email (no revela cuentas).
+            if usuario:
+                valida = usuario.check_password(password)
+            else:
+                check_password_hash(_HASH_FALSO, password)
+                valida = False
+
+            if not valida:
+                for lim, k in claves:
+                    lim.registrar_fallo(k)
+                flash(MENSAJE_LOGIN, "danger")
                 return redirect(url_for('views.login'))
 
-            # Verifica contraseña
-            if not usuario.check_password(password):
-                flash("Contraseña incorrecta.", "danger")
-                return redirect(url_for('views.login'))
+            _LOGIN_POR_PAR.olvidar((ip, clave_email))
 
-            # Iniciar sesión
+            # Sesión nueva al autenticar (evita fijación de sesión); se conserva solo
+            # la elección de tema/color del modo escaparate.
+            conservar = {k: session[k] for k in ("tema", "marca") if k in session}
+            session.clear()
+            session.update(conservar)
             login_user(usuario)
 
             # Redirigir según el rol
@@ -942,9 +1012,13 @@ def login():
 
 
 # ---------------- LOGOUT ----------------
-@views.route('/logout')
+@views.route('/logout', methods=['GET', 'POST'])
 @login_required
 def logout():
+    # Solo POST cierra sesión (un GET desde otro sitio no puede desloguear a nadie);
+    # los enlaces "Salir" de las plantillas envían el formulario oculto de _logout_form.html.
+    if request.method == 'GET':
+        return redirect(url_for('views.index'))
     logout_user()
     flash("Sesión cerrada correctamente.", "success")
     return redirect(url_for('views.login'))
@@ -1006,18 +1080,19 @@ def generar_password(longitud=10):
     return ''.join(secrets.choice(caracteres) for _ in range(longitud))
 
 @views.route('/crear_periodista', methods=['GET', 'POST'])
-@login_required
+@admin_required
 def crear_periodista():
     from app.utils.email_utils import enviar_mail_periodista
 
-    if current_user.rol != "administrador":
-        flash("No tienes permisos para acceder a esta página.", "danger")
-        return redirect(url_for('views.dashboard'))
-
     if request.method == 'POST':
-        nombre = request.form['nombre_completo']
-        email = request.form['email']
-        email_confirm = request.form['email_confirm']
+        nombre = " ".join((request.form.get('nombre_completo') or '').split())
+        email = (request.form.get('email') or '').strip()
+        email_confirm = (request.form.get('email_confirm') or '').strip()
+
+        error = _validar_nombre_email(nombre, email)
+        if error:
+            flash(error, "danger")
+            return render_template("plantillasAdmin/crear_periodista.html", nombre=nombre, email=email)
 
         # Verificar que los emails coincidan
         if email != email_confirm:
@@ -1066,11 +1141,8 @@ def crear_periodista():
 
 # ---------------- ADMIN VIEW ----------------
 @views.route('/adminview')
-@login_required
+@admin_required
 def adminview():
-    if current_user.rol != 'administrador':
-        flash('Acceso denegado. Solo administradores pueden acceder a esta sección.', 'danger')
-        return redirect(url_for('views.index'))
     return render_template('adminview.html', usuario=current_user, estado=_estado_liga())
 
 
@@ -1083,12 +1155,8 @@ TIPOS_CAPTURA_LABEL = {
 
 
 @views.route('/admin/capturas')
-@login_required
+@admin_required
 def admin_capturas():
-    if current_user.rol != 'administrador':
-        flash('Acceso denegado. Solo administradores pueden acceder a esta sección.', 'danger')
-        return redirect(url_for('views.index'))
-
     temporada_activa = Temporada.query.filter_by(activa=True).first()
 
     capturas = []
@@ -1116,12 +1184,8 @@ def admin_capturas():
 
 
 @views.route('/admin/capturas/generar', methods=['POST'])
-@login_required
+@admin_required
 def generar_capturas_manual():
-    if current_user.rol != 'administrador':
-        flash('Acceso denegado. Solo administradores pueden acceder a esta sección.', 'danger')
-        return redirect(url_for('views.index'))
-
     bloque = (request.form.get('bloque') or '').strip().lower()
     jornada_raw = (request.form.get('jornada') or '').strip()
 
@@ -2129,7 +2193,7 @@ def _round_robin(club_ids):
 
 
 @views.route('/generar_fixture_automatico_mayores', methods=['POST'])
-@login_required
+@admin_required
 def generar_fixture_automatico_mayores():
     import random as _rnd
     from datetime import date as _date, timedelta as _td
@@ -2571,7 +2635,7 @@ def guardar_partido_inferiores():
 # ====================================================
 
 @views.route('/generar_fixture_automatico_inferiores', methods=['POST'])
-@login_required
+@admin_required
 def generar_fixture_automatico_inferiores():
     import random as _rnd
     from datetime import date as _date, timedelta as _td
@@ -2928,13 +2992,11 @@ def cruces_playoff_inferiores(fase_id, categoria, ida_vuelta):
         return jsonify([])
 
 @views.route('/playoff/chequeo_resultados_inferiores')
-@login_required
+@admin_required
 def chequeo_resultados_playoff_inferiores():
     """
     Visualiza todos los partidos de playoff de INFERIORES con resultados cargados
     """
-    if current_user.rol != 'administrador':
-        return "Acceso denegado", 403
     try:
         fases = db.session.query(Fase).filter(
             Fase.partidos.any()
@@ -5118,17 +5180,13 @@ def noticia_detalle(noticia_id):
 
 # CHEQUEO DE RESULTADOS PLAYOFF
 @views.route('/playoff/chequeo_resultados')
-@login_required
+@admin_required
 def chequeo_resultados_playoff():
     """
     Endpoint para visualizar todos los partidos de playoff con resultados cargados
     Muestra goles, tarjetas y resultados de los partidos
     Solo para chequeo interno
     """
-    if current_user.rol != 'administrador':
-        flash('Acceso denegado. Solo administradores pueden acceder a esta sección.', 'danger')
-        return redirect(url_for('views.index'))
-    
     try:
         # Obtener todas las fases de playoff que tengan partidos
         fases = db.session.query(Fase).filter(

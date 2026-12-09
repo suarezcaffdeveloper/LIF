@@ -445,6 +445,9 @@ Los visitantes pueden consultar sin registrarse:
 - Contraseñas almacenadas como hash con **PBKDF2** (Werkzeug).
 - Sesiones manejadas con **Flask-Login** y cookie firmada con `SECRET_KEY`.
 - Protección de rutas privadas con el decorador `@login_required`.
+- **Login**: mensaje único ("Email o contraseña incorrectos") exista o no el email, con el mismo costo de CPU. Límite de intentos fallidos en memoria (`app/utils/rate_limit.py`): 5 por IP+email, 20 por IP y 30 por email cada 15 minutos (HTTP 429 + `Retry-After`). El registro admite 10 intentos por IP por hora. En Render se usa `ProxyFix` para tomar la IP real.
+- La sesión se regenera al iniciar sesión (anti fijación) y **cerrar sesión es solo por POST** con token CSRF: los enlaces "Salir" de cada tema envían el formulario oculto de `app/templates/_logout_form.html`.
+- Registro y alta de periodistas validan nombre, email y largo de contraseña (8 a 128).
 
 ### Control de acceso por rol
 | Rol | Acceso |
@@ -453,7 +456,7 @@ Los visitantes pueden consultar sin registrarse:
 | `periodista` | Panel propio + publicación de noticias y videos |
 | `administrador` | Acceso completo al sistema |
 
-- Verificación de rol en rutas sensibles con el decorador personalizado `@role_required(*roles)`.
+- Todo el panel de administración usa `@admin_required` (rol normalizado, JSON 401/403 en `/api/`). `@role_required(*roles)` queda para el panel del periodista.
 - El rol del usuario se fija en `"usuario"` en el backend al registrarse, sin importar lo que envíe el formulario.
 - Los periodistas solo son creados por el administrador desde el panel.
 

@@ -10,6 +10,7 @@ from flask_login import LoginManager, user_logged_in, user_logged_out
 from flask_mail import Mail
 from flask_compress import Compress
 from flask_wtf.csrf import CSRFProtect, CSRFError
+from werkzeug.middleware.proxy_fix import ProxyFix
 from app.commands import create_admin, reset_demo_db, seed_liga_demo, _seed_demo_data
 import cloudinary
 import cloudinary.uploader
@@ -134,6 +135,12 @@ def create_app():
         app.config["SESSION_COOKIE_SECURE"] = en_produccion
         app.config["REMEMBER_COOKIE_SAMESITE"] = "Lax"
         app.config["REMEMBER_COOKIE_SECURE"] = en_produccion
+
+    # Detrás del proxy de Render, request.remote_addr sería siempre la IP del proxy y el límite
+    # de intentos de login bloquearía a todos a la vez. Se toma la IP real del cliente de
+    # X-Forwarded-For (un solo salto de confianza: el que agrega Render).
+    if os.environ.get("RENDER") or os.environ.get("TRUST_PROXY") == "1":
+        app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1)
 
     # CSRF global: todo POST/PUT/PATCH/DELETE necesita token (campo `csrf_token` o cabecera
     # X-CSRFToken / X-CSRF-Token). El token no vence con el tiempo, solo con la sesión.
