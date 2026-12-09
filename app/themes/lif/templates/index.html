@@ -260,7 +260,7 @@
     {% if videos %}
     <div class="videos">
       {% for v in videos %}
-      <a href="{{ v.url }}" target="_blank" rel="noopener" class="vid rv" style="--d:{{ loop.index0 }}">
+      <a href="{{ v.url | video_enlace }}" target="_blank" rel="noopener" class="vid rv" style="--d:{{ loop.index0 }}">
         <div class="vid-ph">
           <img src="https://img.youtube.com/vi/{{ v.url | youtube_id }}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
           <span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 4l13 8-13 8z"/></svg></span>

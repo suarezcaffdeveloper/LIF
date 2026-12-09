@@ -10,12 +10,12 @@
 
         <div class="ad-field">
           <label for="titulo_video">Título del Video</label>
-          <input type="text" id="titulo_video" name="titulo_video" placeholder="Ingrese el título del video" required>
+          <input type="text" id="titulo_video" name="titulo_video" placeholder="Ingrese el título del video" maxlength="300" value="{{ form_data.get('titulo_video', '') }}" required>
         </div>
 
         <div class="ad-field">
           <label for="url">URL del Video (YouTube)</label>
-          <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=..." required>
+          <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="500" value="{{ form_data.get('url', '') }}" required>
           <!-- YOUTUBE PREVIEW -->
           <div class="url-preview" id="url-preview">
             <iframe id="yt-iframe" allowfullscreen></iframe>
@@ -25,12 +25,12 @@
 
         <div class="ad-field">
           <label for="descripcion">Descripción</label>
-          <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escriba una descripción del video..."></textarea>
+          <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escriba una descripción del video..." maxlength="5000">{{ form_data.get('descripcion', '') }}</textarea>
         </div>
 
         <div class="ad-field">
           <label for="jornada_jugada">Jornada / Fecha Jugada</label>
-          <input type="number" id="jornada_jugada" name="jornada_jugada" placeholder="Ej: 1, 2, 3...">
+          <input type="number" id="jornada_jugada" name="jornada_jugada" min="1" max="99" placeholder="Ej: 1, 2, 3..." value="{{ form_data.get('jornada_jugada', '') }}">
         </div>
 
         <div class="ad-form-acciones">
@@ -50,7 +50,7 @@
 
     function getYouTubeId(url) {
       const patterns = [
-        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([^&\n?#]+)/
+        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/
       ];
       for (const p of patterns) {
         const m = url.match(p);

@@ -518,7 +518,7 @@
         <div class="col-md-4">
             <div class="tb-card">
                 <div class="video-wrap">
-                    <iframe src="{{ video.url | replace('watch?v=', 'embed/') }}" allowfullscreen></iframe>
+                    <iframe src="{{ video.url | video_embed }}" allowfullscreen></iframe>
                 </div>
                 <div class="card-body">
                     <h5>{{ video.titulo_video }}</h5>

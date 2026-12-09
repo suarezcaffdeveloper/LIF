@@ -145,7 +145,7 @@
         {% for video in videos %}
         <div class="video-card">
             <div class="video-wrap">
-                <iframe src="{{ video.url | replace('watch?v=', 'embed/') }}" allowfullscreen></iframe>
+                <iframe src="{{ video.url | video_embed }}" allowfullscreen></iframe>
             </div>
             <div class="card-body">
                 <h2>{{ video.titulo_video }}</h2>

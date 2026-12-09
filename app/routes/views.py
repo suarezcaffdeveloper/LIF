@@ -31,6 +31,7 @@ from slugify import slugify
 from werkzeug.security import check_password_hash, generate_password_hash
 from app.utils.rate_limit import LimitadorIntentos
 from app.utils.sanitizar import sanear_html
+from app.utils.videos import url_canonica
 
 views = Blueprint('views', __name__)
 
@@ -5321,38 +5322,59 @@ def vista_partidos_playoff():
 @views.route('/cargar_video', methods=['GET', 'POST'])
 @login_required
 def cargar_video():
-    if current_user.rol not in ["administrador", "periodista"]:
+    if (current_user.rol or "").lower().strip() not in ("administrador", "periodista"):
         flash("Acceso denegado.", "danger")
         return redirect(url_for("views.index"))
 
+    def _formulario(mensaje):
+        flash(mensaje, "danger")
+        return render_template("plantillasAdmin/cargar_video.html", usuario=current_user,
+                               form_data=request.form)
+
     if request.method == "POST":
-        titulo = request.form.get("titulo_video")
-        url_video = request.form.get("url")
-        descripcion = request.form.get("descripcion")
+        titulo = " ".join((request.form.get("titulo_video") or "").split())
+        url_video = url_canonica((request.form.get("url") or "").strip())
+        descripcion = (request.form.get("descripcion") or "").strip() or None
+        jornada_raw = (request.form.get("jornada_jugada") or "").strip()
 
-        jornada_jugada = request.form.get("jornada_jugada")
+        if not titulo:
+            return _formulario("El título es obligatorio.")
+        if len(titulo) > VIDEO_TITULO_MAX:
+            return _formulario(f"El título admite hasta {VIDEO_TITULO_MAX} caracteres.")
+        if not url_video:
+            return _formulario("Ingresá un enlace de YouTube válido (youtube.com/watch?v=..., youtu.be/...).")
+        if descripcion and len(descripcion) > VIDEO_DESCRIPCION_MAX:
+            return _formulario(f"La descripción admite hasta {VIDEO_DESCRIPCION_MAX} caracteres.")
 
-        # 👉 Si viene vacío, lo convertimos en None
-        if not jornada_jugada:
-            jornada_jugada = None
-        else:
-            jornada_jugada = int(jornada_jugada)
+        jornada_jugada = None
+        if jornada_raw:
+            try:
+                jornada_jugada = _entero_positivo(jornada_raw, JORNADA_MAX)
+            except ValueError:
+                return _formulario(f"La jornada debe ser un número entre 1 y {JORNADA_MAX}.")
 
-        video = Video(
-            titulo_video=titulo,
-            url=url_video,
-            descripcion=descripcion,
-            jornada_jugada=jornada_jugada,
-            id_autor=current_user.id_usuario
-        )
-
-        db.session.add(video)
-        db.session.commit()
+        try:
+            db.session.add(Video(
+                titulo_video=titulo,
+                url=url_video,
+                descripcion=descripcion,
+                jornada_jugada=jornada_jugada,
+                id_autor=current_user.id_usuario,
+            ))
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Error al guardar el video")
+            return _formulario("No se pudo guardar el video. Intentá de nuevo.")
 
         flash("🎥 Video cargado correctamente.", "success")
         return redirect(url_for("views.cargar_video"))
 
-    return render_template("plantillasAdmin/cargar_video.html", usuario=current_user)
+    return render_template("plantillasAdmin/cargar_video.html", usuario=current_user, form_data={})
+
+
+VIDEO_TITULO_MAX = 300
+VIDEO_DESCRIPCION_MAX = 5000
 
 
 #-----------------------------------------

@@ -238,7 +238,7 @@
     <div class="sec-cab"><h2>Videos</h2><a href="{{ url_for('views.todos_videos') }}" class="btn btn-sm">Ver todos</a></div>
     <div class="polaroids">
       {% for v in videos %}
-      <a href="{{ v.url }}" target="_blank" rel="noopener" class="polaroid">
+      <a href="{{ v.url | video_enlace }}" target="_blank" rel="noopener" class="polaroid">
         <div class="mini"><img src="https://img.youtube.com/vi/{{ v.url | youtube_id }}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
           <div class="play"><span><svg viewBox="0 0 20 20"><path d="M4 2l14 8-14 8z"/></svg></span></div></div>
         <h4>{{ v.titulo_video }}</h4><small>{{ v.fecha_subida.strftime('%d/%m/%Y') }}</small>

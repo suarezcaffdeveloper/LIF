@@ -17,6 +17,7 @@ import cloudinary.uploader
 import cloudinary.api
 
 from .utils.sanitizar import sanear
+from .utils.videos import video_embed, video_enlace, youtube_id_valido
 from .database.db import db, DEMO_BIND_KEY, DEMO_ROLE, is_demo_mode, set_demo_mode
 from .models.models import Usuario
 from .ligas import LIGA, FORMATO, PRODUCTO
@@ -33,21 +34,10 @@ if not DATABASE_URL:
 
 def youtube_id(url):
     """
-    Extrae el ID de un video de YouTube sin importar el formato.
+    ID de un video de YouTube sin importar el formato de la URL ("" si no es una URL
+    de YouTube válida, para que nunca se imprima una URL arbitraria en una plantilla).
     """
-    patrones = [
-        r"youtu\.be/([^?&]+)",
-        r"youtube\.com/watch\?v=([^?&]+)",
-        r"youtube\.com/embed/([^?&]+)",
-        r"youtube\.com/shorts/([^?&]+)"
-    ]
-
-    for p in patrones:
-        match = re.search(p, url)
-        if match:
-            return match.group(1)
-
-    return url
+    return youtube_id_valido(url) or ""
 
 
 def cdn(url, ancho=600):
@@ -107,6 +97,8 @@ def create_app():
     app.jinja_env.filters["youtube_id"] = youtube_id
     app.jinja_env.filters["cdn"] = cdn
     app.jinja_env.filters["sanear"] = sanear
+    app.jinja_env.filters["video_embed"] = video_embed
+    app.jinja_env.filters["video_enlace"] = video_enlace
 
     # Tema visual: `TEMA` (variable de entorno) o el tema configurado en la liga.
     # Con DEMO_TEMAS=1 cada visita puede elegir tema y color (modo escaparate de la demo pública).
