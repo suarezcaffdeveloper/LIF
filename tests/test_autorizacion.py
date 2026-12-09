@@ -10,6 +10,10 @@ RUTAS_ADMIN = [
     ("POST", "/admin/capturas/generar"),
     ("GET", "/crear_periodista"),
     ("POST", "/crear_periodista"),
+    ("GET", "/periodistas"),
+    ("POST", "/periodistas/1/email"),
+    ("POST", "/periodistas/1/baja"),
+    ("POST", "/periodistas/1/alta"),
     ("POST", "/generar_fixture_automatico_mayores"),
     ("POST", "/generar_fixture_automatico_inferiores"),
     ("GET", "/playoff/chequeo_resultados"),
@@ -28,7 +32,7 @@ RUTAS_ADMIN = [
     ("POST", "/api/guardar_reserva"),
     ("POST", "/api/guardar_inferiores"),
     ("POST", "/api/playoff/crear_partido"),
-    ("GET", "/recalcular_tabla/Primera"),
+    ("POST", "/recalcular_tabla/Primera"),
 ]
 
 

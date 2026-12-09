@@ -39,6 +39,8 @@ RUTAS_POST = [
     "/admin/capturas/generar",
     "/cargar_video",
     "/cargar_noticia",
+    "/recalcular_tabla/Primera",
+    "/logout",
 ]
 
 

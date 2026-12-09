@@ -1,4 +1,4 @@
-from flask import session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
+from flask import Response, session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
      EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada
@@ -34,6 +34,7 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from app.utils.rate_limit import LimitadorIntentos
 from app.utils.sanitizar import sanear_html
 from app.utils.videos import url_canonica
+from app.utils import videos_r2
 
 views = Blueprint('views', __name__)
 
@@ -797,17 +798,16 @@ def calcular_rachas(tabla, categoria, torneo_activo=None):
 # ===========================================
 # RUTA DE RECALCULO MANUAL (DEBUG)
 # ===========================================
-@views.route('/recalcular_tabla/<categoria>')
+@views.route('/recalcular_tabla/<categoria>', methods=['POST'])
 @admin_required
 def recalcular_tabla_manual(categoria):
+    # Solo POST (con token CSRF): modifica la tabla, así que no puede dispararse con un enlace.
     categoria = categoria.lower()
-    categorias_validas = LIGA.slugs_categorias
-
-    if categoria not in categorias_validas:
-        return f"Categoría inválida: {categoria}", 400
+    if categoria not in LIGA.slugs_categorias:
+        return Response("Categoría inválida.", status=400, mimetype="text/plain")
 
     recalcular_tabla_posiciones(categoria)
-    return f"Tabla {categoria} recalculada"
+    return Response("Tabla recalculada.", mimetype="text/plain")
 
 
 # ===========================================
@@ -987,7 +987,8 @@ def login():
 
             # Mismo mensaje y mismo costo de CPU exista o no el email (no revela cuentas).
             if usuario:
-                valida = usuario.check_password(password)
+                # Cuenta dada de baja: mismo rechazo que una clave incorrecta.
+                valida = usuario.check_password(password) and bool(usuario.activo)
             else:
                 check_password_hash(_HASH_FALSO, password)
                 valida = False
@@ -1153,13 +1154,98 @@ def crear_periodista():
         enviar_mail_periodista(email, nombre, password)
 
         flash("Periodista creado y credenciales enviadas por email.", "success")
-        return redirect(url_for('views.crear_periodista'))
+        return redirect(url_for('views.listar_periodistas'))
 
     # GET: simplemente renderizamos template vacío
     return render_template("plantillasAdmin/crear_periodista.html", nombre="", email="")
 
-    
-    
+
+# ---------------- LISTADO / EDICIÓN / BAJA DE PERIODISTAS ----------------
+def _periodista_o_404(id_usuario):
+    """Periodista real (no admin, usuario común ni cuenta demo) o 404."""
+    p = db.session.get(Usuario, id_usuario)
+    if p is None or (p.rol or "").lower().strip() != "periodista" or p.es_demo:
+        abort(404)
+    return p
+
+
+@views.route('/periodistas')
+@admin_required
+def listar_periodistas():
+    periodistas = (
+        Usuario.query
+        .filter(Usuario.rol == 'periodista', Usuario.es_demo.is_(False))
+        .order_by(func.lower(Usuario.nombre_completo), Usuario.id_usuario)
+        .all()
+    )
+    return render_template("plantillasAdmin/periodistas.html", periodistas=periodistas)
+
+
+@views.route('/periodistas/<int:id_usuario>/email', methods=['POST'])
+@admin_required
+def editar_email_periodista(id_usuario):
+    periodista = _periodista_o_404(id_usuario)
+    email = (request.form.get('email') or '').strip()
+
+    error = _validar_nombre_email(periodista.nombre_completo or "-", email)
+    if error:
+        flash(error, "danger")
+        return redirect(url_for('views.listar_periodistas'))
+
+    repetido = Usuario.query.filter(
+        func.lower(Usuario.email) == email.lower(),
+        Usuario.id_usuario != periodista.id_usuario,
+    ).first()
+    if repetido:
+        flash("Ese email ya está registrado.", "danger")
+        return redirect(url_for('views.listar_periodistas'))
+
+    try:
+        periodista.email = email
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        flash("Ese email ya está registrado.", "danger")
+        return redirect(url_for('views.listar_periodistas'))
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al editar el email del periodista")
+        flash("No se pudo guardar el email. Probá de nuevo.", "danger")
+        return redirect(url_for('views.listar_periodistas'))
+
+    flash("Email actualizado.", "success")
+    return redirect(url_for('views.listar_periodistas'))
+
+
+def _cambiar_estado_periodista(id_usuario, activo):
+    periodista = _periodista_o_404(id_usuario)
+    try:
+        periodista.activo = activo
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al cambiar el estado del periodista")
+        flash("No se pudo cambiar el estado. Probá de nuevo.", "danger")
+        return redirect(url_for('views.listar_periodistas'))
+    nombre = periodista.nombre_completo or periodista.email
+    if activo:
+        flash(f"«{nombre}» fue dado de alta y puede volver a publicar.", "success")
+    else:
+        flash(f"«{nombre}» fue dado de baja y ya no puede publicar. Su contenido se conserva.", "success")
+    return redirect(url_for('views.listar_periodistas'))
+
+
+@views.route('/periodistas/<int:id_usuario>/baja', methods=['POST'])
+@admin_required
+def baja_periodista(id_usuario):
+    return _cambiar_estado_periodista(id_usuario, False)
+
+
+@views.route('/periodistas/<int:id_usuario>/alta', methods=['POST'])
+@admin_required
+def alta_periodista(id_usuario):
+    return _cambiar_estado_periodista(id_usuario, True)
+
 
 # ---------------- ADMIN VIEW ----------------
 @views.route('/adminview')
@@ -3308,8 +3394,9 @@ def chequeo_resultados_playoff_inferiores():
             usuario=current_user,
             partidos_por_fase=partidos_por_fase
         )
-    except Exception as e:
-        return f"Error: {str(e)}", 500
+    except Exception:
+        current_app.logger.exception("Error en chequeo_resultados_playoff_inferiores")
+        return "No se pudieron cargar los resultados.", 500
 
 @views.route('/playoff/partidos_inferiores', methods=['GET'])
 @admin_required
@@ -3517,9 +3604,9 @@ def info_cruce_playoff(cruce_id, categoria, ida_vuelta):
             "fase_nombre": partido.fase.nombre if partido.fase else None,
         })
     
-    except Exception as e:
-        print(f"❌ ERROR info_cruce_playoff: {e}")
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        current_app.logger.exception("Error en info_cruce_playoff")
+        return jsonify({"error": "No se pudo cargar la información del cruce."}), 500
 
 # ====================================================
 # 1) CRUCES PENDIENTES MAYORES
@@ -3627,9 +3714,9 @@ def info_cruce(cruce_id):
             "jornada": partido_base.jornada
         })
 
-    except Exception as e:
-        print("❌ ERROR info_cruce:", e)
-        return jsonify({"error": str(e)}), 500
+    except Exception:
+        current_app.logger.exception("Error en info_cruce")
+        return jsonify({"error": "No se pudo cargar la información del cruce."}), 500
 
 
 # ====================================================
@@ -5409,44 +5496,117 @@ def vista_partidos_playoff():
 
 # VIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDEOVIDE
 
+def _rol_video():
+    """'administrador' / 'periodista' si el usuario puede gestionar videos, si no None."""
+    rol = (current_user.rol or "").lower().strip()
+    return rol if current_user.activo and rol in ("administrador", "periodista") else None
+
+
+def _datos_video(form):
+    """(titulo, descripcion, jornada) validados, o (None, mensaje_de_error)."""
+    titulo = " ".join((form.get("titulo_video") or "").split())
+    descripcion = (form.get("descripcion") or "").strip() or None
+    jornada_raw = (form.get("jornada_jugada") or "").strip()
+    if not titulo:
+        return None, "El título es obligatorio."
+    if len(titulo) > VIDEO_TITULO_MAX:
+        return None, f"El título admite hasta {VIDEO_TITULO_MAX} caracteres."
+    if descripcion and len(descripcion) > VIDEO_DESCRIPCION_MAX:
+        return None, f"La descripción admite hasta {VIDEO_DESCRIPCION_MAX} caracteres."
+    jornada = None
+    if jornada_raw:
+        try:
+            jornada = _entero_positivo(jornada_raw, JORNADA_MAX)
+        except ValueError:
+            return None, f"La jornada debe ser un número entre 1 y {JORNADA_MAX}."
+    return (titulo, descripcion, jornada), None
+
+
+def _archivo_subido(form):
+    """Valida el video (y la miniatura) que el navegador subió directo a R2.
+
+    Devuelve ((clave, tamano, clave_poster), None) o (None, mensaje_de_error).
+    """
+    if not videos_r2.habilitado():
+        return None, "La subida de videos no está habilitada en esta liga."
+    clave = (form.get("clave_archivo") or "").strip()
+    poster = (form.get("clave_poster") or "").strip() or None
+    if not videos_r2.clave_valida(clave) or clave.endswith(".jpg"):
+        return None, "No se recibió el video. Volvé a intentar la subida."
+    if poster and (not videos_r2.clave_valida(poster) or not poster.endswith(".jpg")):
+        poster = None
+    tamano = videos_r2.tamano_objeto(clave)
+    if tamano is None:
+        return None, "El video no llegó completo. Volvé a intentar la subida."
+    if tamano > videos_r2.max_bytes():
+        videos_r2.borrar(clave)
+        return None, f"El video supera el máximo de {videos_r2.max_bytes() // (1024 * 1024)} MB."
+    if Video.query.filter_by(url=videos_r2.url_publica(clave)).first():
+        return None, "Ese archivo ya está publicado."
+    if poster and (videos_r2.tamano_objeto(poster) or 0) > videos_r2.POSTER_MAX_BYTES:
+        videos_r2.borrar(poster)
+        poster = None
+    return (clave, tamano, poster), None
+
+
+def _datos_formulario_video(**extra):
+    contexto = dict(usuario=current_user, r2_habilitado=videos_r2.habilitado(),
+                    max_mb=videos_r2.max_bytes() // (1024 * 1024), max_seg=videos_r2.max_segundos(),
+                    mis_videos=_videos_gestionables())
+    contexto.update(extra)
+    return contexto
+
+
+def _videos_gestionables():
+    """Admin: todos los videos. Periodista: solo los suyos."""
+    q = Video.query.order_by(Video.fecha_subida.desc())
+    if _rol_video() != "administrador":
+        q = q.filter(Video.id_autor == current_user.id_usuario)
+    return q.all()
+
+
 @views.route('/cargar_video', methods=['GET', 'POST'])
 @login_required
 def cargar_video():
-    if (current_user.rol or "").lower().strip() not in ("administrador", "periodista"):
+    if not _rol_video():
         flash("Acceso denegado.", "danger")
         return redirect(url_for("views.index"))
 
     def _formulario(mensaje):
+        # Si el navegador ya subió archivos a R2 y el alta falla, no los dejamos huérfanos.
+        for campo in ("clave_archivo", "clave_poster"):
+            videos_r2.borrar((request.form.get(campo) or "").strip())
         flash(mensaje, "danger")
-        return render_template("plantillasAdmin/cargar_video.html", usuario=current_user,
-                               form_data=request.form)
+        return render_template("plantillasAdmin/cargar_video.html",
+                               **_datos_formulario_video(form_data=request.form))
 
     if request.method == "POST":
-        titulo = " ".join((request.form.get("titulo_video") or "").split())
-        url_video = url_canonica((request.form.get("url") or "").strip())
-        descripcion = (request.form.get("descripcion") or "").strip() or None
-        jornada_raw = (request.form.get("jornada_jugada") or "").strip()
+        datos, error = _datos_video(request.form)
+        if error:
+            return _formulario(error)
+        titulo, descripcion, jornada_jugada = datos
 
-        if not titulo:
-            return _formulario("El título es obligatorio.")
-        if len(titulo) > VIDEO_TITULO_MAX:
-            return _formulario(f"El título admite hasta {VIDEO_TITULO_MAX} caracteres.")
-        if not url_video:
-            return _formulario("Ingresá un enlace de YouTube válido (youtube.com/watch?v=..., youtu.be/...).")
-        if descripcion and len(descripcion) > VIDEO_DESCRIPCION_MAX:
-            return _formulario(f"La descripción admite hasta {VIDEO_DESCRIPCION_MAX} caracteres.")
-
-        jornada_jugada = None
-        if jornada_raw:
-            try:
-                jornada_jugada = _entero_positivo(jornada_raw, JORNADA_MAX)
-            except ValueError:
-                return _formulario(f"La jornada debe ser un número entre 1 y {JORNADA_MAX}.")
+        es_archivo = request.form.get("tipo") == "archivo"
+        poster_url = tamano = None
+        if es_archivo:
+            archivo, error = _archivo_subido(request.form)
+            if error:
+                return _formulario(error)
+            clave, tamano, clave_poster = archivo
+            url_video = videos_r2.url_publica(clave)
+            poster_url = videos_r2.url_publica(clave_poster) if clave_poster else None
+        else:
+            url_video = url_canonica((request.form.get("url") or "").strip())
+            if not url_video:
+                return _formulario("Ingresá un enlace de YouTube válido (youtube.com/watch?v=..., youtu.be/...).")
 
         try:
             db.session.add(Video(
                 titulo_video=titulo,
                 url=url_video,
+                tipo="archivo" if es_archivo else "youtube",
+                poster_url=poster_url,
+                tamano_bytes=tamano,
                 descripcion=descripcion,
                 jornada_jugada=jornada_jugada,
                 id_autor=current_user.id_usuario,
@@ -5460,7 +5620,95 @@ def cargar_video():
         flash("🎥 Video cargado correctamente.", "success")
         return redirect(url_for("views.cargar_video"))
 
-    return render_template("plantillasAdmin/cargar_video.html", usuario=current_user, form_data={})
+    return render_template("plantillasAdmin/cargar_video.html", **_datos_formulario_video(form_data={}))
+
+
+@views.route('/video/firmar', methods=['POST'])
+@login_required
+def firmar_subida_video():
+    """Firma una URL de subida directa a R2 (el archivo no pasa por la app).
+
+    CSRF: lo valida CSRFProtect (cabecera X-CSRFToken desde el formulario).
+    """
+    if not _rol_video():
+        return jsonify(error="Acceso denegado."), 403
+    datos = request.get_json(silent=True) or {}
+    try:
+        url, clave, cabeceras = videos_r2.firmar_subida(
+            datos.get("tipo_mime"), datos.get("tamano"), poster=bool(datos.get("poster")))
+    except ValueError as exc:
+        return jsonify(error=str(exc)), 400
+    except Exception:
+        current_app.logger.exception("Error al firmar la subida del video")
+        return jsonify(error="No se pudo preparar la subida. Intentá de nuevo."), 500
+    return jsonify(url=url, clave=clave, cabeceras=cabeceras)
+
+
+def _video_gestionable_o_404(id_video):
+    video = db.session.get(Video, id_video)
+    if video is None or not _rol_video():
+        abort(404)
+    if _rol_video() != "administrador" and video.id_autor != current_user.id_usuario:
+        abort(404)
+    return video
+
+
+@views.route('/editar_video/<int:id_video>', methods=['GET', 'POST'])
+@login_required
+def editar_video(id_video):
+    if not _rol_video():
+        flash("Acceso denegado.", "danger")
+        return redirect(url_for("views.index"))
+    video = _video_gestionable_o_404(id_video)
+
+    if request.method == "POST":
+        datos, error = _datos_video(request.form)
+        url_video = video.url
+        if not error and video.tipo != "archivo":
+            url_video = url_canonica((request.form.get("url") or "").strip())
+            if not url_video:
+                error = "Ingresá un enlace de YouTube válido (youtube.com/watch?v=..., youtu.be/...)."
+        if error:
+            flash(error, "danger")
+            return render_template("plantillasAdmin/editar_video.html", usuario=current_user,
+                                   video=video, form_data=request.form)
+        video.titulo_video, video.descripcion, video.jornada_jugada = datos
+        video.url = url_video
+        try:
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            current_app.logger.exception("Error al editar el video")
+            flash("No se pudo guardar el video. Intentá de nuevo.", "danger")
+            return render_template("plantillasAdmin/editar_video.html", usuario=current_user,
+                                   video=video, form_data=request.form)
+        flash("Video actualizado.", "success")
+        return redirect(url_for("views.cargar_video"))
+
+    return render_template("plantillasAdmin/editar_video.html", usuario=current_user,
+                           video=video, form_data={})
+
+
+@views.route('/eliminar_video/<int:id_video>', methods=['POST'])
+@login_required
+def eliminar_video(id_video):
+    if not _rol_video():
+        flash("Acceso denegado.", "danger")
+        return redirect(url_for("views.index"))
+    video = _video_gestionable_o_404(id_video)
+    claves = [videos_r2.clave_de_url(video.url), videos_r2.clave_de_url(video.poster_url or "")]
+    try:
+        db.session.delete(video)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al eliminar el video")
+        flash("No se pudo eliminar el video. Intentá de nuevo.", "danger")
+        return redirect(url_for("views.cargar_video"))
+    for clave in claves:
+        videos_r2.borrar(clave)
+    flash("Video eliminado.", "success")
+    return redirect(url_for("views.cargar_video"))
 
 
 VIDEO_TITULO_MAX = 300
@@ -5497,7 +5745,7 @@ def _slug_noticia_unico(titulo):
 @login_required
 def cargar_noticia():
 
-    if (current_user.rol or "").lower().strip() not in ("administrador", "periodista"):
+    if not current_user.activo or (current_user.rol or "").lower().strip() not in ("administrador", "periodista"):
         flash("Acceso denegado.", "danger")
         return redirect(url_for("views.index"))
 
@@ -5638,8 +5886,8 @@ def chequeo_resultados_playoff():
             partidos_por_fase=partidos_por_fase
         )
     
-    except Exception as e:
-        print(f"❌ ERROR en chequeo_resultados_playoff: {str(e)}")
-        flash(f"❌ Error al cargar los resultados: {str(e)}", 'danger')
+    except Exception:
+        current_app.logger.exception("Error en chequeo_resultados_playoff")
+        flash("No se pudieron cargar los resultados.", 'danger')
         return redirect(url_for('views.index'))
     
