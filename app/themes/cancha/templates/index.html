@@ -254,8 +254,8 @@
     <div class="s-title"><h2>Vi<em>deos</em></h2><a href="{{ url_for('views.todos_videos') }}" class="btn btn-flare">Ver todos</a></div>
     <div class="vgrid">
       {% for v in videos %}
-      <a href="{{ v.url | video_enlace }}" target="_blank" rel="noopener" class="v {{ 'big' if loop.first }}">
-        <div class="art"><img src="https://img.youtube.com/vi/{{ v.url | youtube_id }}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()"></div>
+      <a href="{{ v | video_href }}" target="_blank" rel="noopener" class="v {{ 'big' if loop.first }}">
+        <div class="art"><img src="{{ v | video_miniatura }}" alt="" loading="lazy" onerror="this.remove()"></div>
         <span class="p"><svg viewBox="0 0 24 24" fill="#fff"><path d="M5 3l16 9-16 9z"/></svg></span>
         <div><h4>{{ v.titulo_video }}</h4><small>{{ v.fecha_subida.strftime('%d/%m/%Y') }}</small></div>
       </a>

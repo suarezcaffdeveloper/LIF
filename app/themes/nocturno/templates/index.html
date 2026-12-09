@@ -250,8 +250,8 @@
     </header>
     <div class="videos-grid">
       {% for v in videos %}
-      <a href="{{ v.url | video_enlace }}" target="_blank" rel="noopener" class="video-tile rv {{ 'big' if loop.first }}" style="--d:{{ loop.index0 }}">
-        <img src="https://img.youtube.com/vi/{{ v.url | youtube_id }}/hqdefault.jpg" alt="" loading="lazy" onerror="this.remove()">
+      <a href="{{ v | video_href }}" target="_blank" rel="noopener" class="video-tile rv {{ 'big' if loop.first }}" style="--d:{{ loop.index0 }}">
+        <img src="{{ v | video_miniatura }}" alt="" loading="lazy" onerror="this.remove()">
         <span class="play"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M6 4l14 8-14 8z"/></svg></span>
         <div class="video-info"><h4>{{ v.titulo_video }}</h4><small>{{ v.fecha_subida.strftime('%d/%m/%Y') }}</small></div>
       </a>

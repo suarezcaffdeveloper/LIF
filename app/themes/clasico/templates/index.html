@@ -268,7 +268,7 @@
         padding-top: 56.25%;
         flex-shrink: 0;
     }
-    .video-wrap iframe {
+    .video-wrap iframe, .video-wrap video {
         position: absolute;
         inset: 0;
         width: 100%;
@@ -518,7 +518,7 @@
         <div class="col-md-4">
             <div class="tb-card">
                 <div class="video-wrap">
-                    <iframe src="{{ video.url | video_embed }}" allowfullscreen></iframe>
+                    {{ video | video_player }}
                 </div>
                 <div class="card-body">
                     <h5>{{ video.titulo_video }}</h5>

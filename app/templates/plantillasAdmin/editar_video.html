@@ -1,0 +1,44 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Editar video{% endblock %}
+{% block page_title %}Editar video{% endblock %}
+{% block page_sub %}Corregí el título, la descripción o la jornada.{% endblock %}
+
+{% block content %}
+<div class="ad-card">
+  <form class="ad-form" action="{{ url_for('views.editar_video', id_video=video.id_video) }}" method="POST">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="ad-field">
+      <label for="titulo_video">Título del Video</label>
+      <input type="text" id="titulo_video" name="titulo_video" maxlength="300" value="{{ form_data.get('titulo_video', video.titulo_video) }}" required>
+    </div>
+
+    {% if video.tipo != 'archivo' %}
+    <div class="ad-field">
+      <label for="url">URL del Video (YouTube)</label>
+      <input type="text" id="url" name="url" maxlength="500" value="{{ form_data.get('url', video.url) }}" required>
+    </div>
+    {% else %}
+    <div class="ad-field">
+      <span class="ad-label">Archivo</span>
+      <p class="vd-aviso" style="font-size:13px;color:var(--muted);margin:0">Video subido desde el panel. Para cambiar el archivo, eliminá este video y cargá uno nuevo.</p>
+    </div>
+    {% endif %}
+
+    <div class="ad-field">
+      <label for="descripcion">Descripción</label>
+      <textarea id="descripcion" name="descripcion" rows="4" maxlength="5000">{{ form_data.get('descripcion', video.descripcion or '') }}</textarea>
+    </div>
+
+    <div class="ad-field">
+      <label for="jornada_jugada">Jornada / Fecha Jugada</label>
+      <input type="number" id="jornada_jugada" name="jornada_jugada" min="1" max="99" value="{{ form_data.get('jornada_jugada', video.jornada_jugada if video.jornada_jugada is not none else '') }}">
+    </div>
+
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario">✓ Guardar cambios</button>
+      <a class="ad-btn" href="{{ url_for('views.cargar_video') }}">Cancelar</a>
+    </div>
+  </form>
+</div>
+{% endblock %}

@@ -18,6 +18,7 @@ import cloudinary.api
 
 from .utils.sanitizar import sanear
 from .utils.videos import video_embed, video_enlace, youtube_id_valido
+from .utils.videos_r2 import video_player, video_href, video_miniatura
 from .database.db import db, DEMO_BIND_KEY, DEMO_ROLE, is_demo_mode, set_demo_mode
 from .models.models import Usuario
 from .ligas import LIGA, FORMATO, PRODUCTO
@@ -98,6 +99,9 @@ def create_app():
     app.jinja_env.filters["cdn"] = cdn
     app.jinja_env.filters["sanear"] = sanear
     app.jinja_env.filters["video_embed"] = video_embed
+    app.jinja_env.filters["video_player"] = video_player
+    app.jinja_env.filters["video_href"] = video_href
+    app.jinja_env.filters["video_miniatura"] = video_miniatura
     app.jinja_env.filters["video_enlace"] = video_enlace
 
     # Tema visual: `TEMA` (variable de entorno) o el tema configurado en la liga.

@@ -51,6 +51,7 @@ def _crear_usuario(app, email, rol):
         u.set_password("clave-segura-123")
         db.session.add(u)
         db.session.commit()
+        return u.id_usuario
 
 
 _RE_TOKEN = re.compile(r'name="csrf_token"\s+value="([^"]+)"')

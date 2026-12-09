@@ -288,7 +288,7 @@ tr.q td.pos{background:var(--resalte)}
 .ncard .ph{aspect-ratio:16/10;border-bottom:1.5px solid var(--tinta);background:repeating-linear-gradient(135deg,var(--regla) 0 1.5px,transparent 1.5px 9px),var(--papel-2);overflow:hidden}
 .ncard .ph img{width:100%;height:100%;object-fit:cover}
 .ncard .vf{aspect-ratio:16/9;background:#000;border-bottom:1.5px solid var(--tinta)}
-.ncard .vf iframe{width:100%;height:100%;border:0;display:block}
+.ncard .vf iframe,.ncard .vf video{width:100%;height:100%;border:0;display:block;background:#000}
 .ncard .bd{display:flex;flex-direction:column;gap:6px;padding:18px 20px 22px}
 .ncard h3{font:700 24px/1.12 var(--serif);letter-spacing:-.015em}
 .ncard p{color:var(--grafito);font-size:16.5px;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}

@@ -1,92 +1,273 @@
 {% extends "admin/base_admin.html" %}
 {% block title %}Cargar video{% endblock %}
 {% block page_title %}Cargar video{% endblock %}
-{% block page_sub %}Sumá un video de YouTube a la sección de videos.{% endblock %}
+{% block page_sub %}Subí un video desde tu celular o computadora, o sumá un enlace de YouTube.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .vd-modos { display: flex; gap: 10px; flex-wrap: wrap; }
+  .vd-modo { display: inline-flex; align-items: center; gap: 8px; padding: 9px 14px; border: 1px solid var(--line); border-radius: var(--r); cursor: pointer; font-weight: 600; }
+  .vd-modo input { margin: 0; }
+  .vd-aviso { font-size: 12.5px; color: var(--muted); margin: 6px 0 0; }
+  .vd-prev { display: none; margin-top: 14px; border: 1px solid var(--line); border-radius: var(--r); overflow: hidden; background: #000; }
+  .vd-prev video { display: block; width: 100%; max-height: 360px; }
+  .vd-progreso { display: none; margin-top: 14px; }
+  .vd-barra { height: 10px; border-radius: 999px; background: var(--surface-2); overflow: hidden; border: 1px solid var(--line); }
+  .vd-barra > span { display: block; height: 100%; width: 0; background: var(--acento); transition: width .15s linear; }
+  .vd-estado { font-size: 13px; color: var(--muted); margin-top: 6px; }
+  .vd-lista { margin-top: 28px; }
+  .vd-lista h3 { margin: 0 0 12px; font-size: 16px; }
+  .vd-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .vd-titulo { font-weight: 600; overflow-wrap: anywhere; }
+</style>
+{% endblock %}
 
 {% block content %}
 <div class="ad-card">
-      <form class="ad-form" action="{{ url_for('views.cargar_video') }}" method="POST">
-<input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <form class="ad-form" id="form-video" action="{{ url_for('views.cargar_video') }}" method="POST"
+        data-firma="{{ url_for('views.firmar_subida_video') }}"
+        data-max-mb="{{ max_mb }}" data-max-seg="{{ max_seg }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <input type="hidden" name="clave_archivo" id="clave_archivo">
+    <input type="hidden" name="clave_poster" id="clave_poster">
 
-        <div class="ad-field">
-          <label for="titulo_video">Título del Video</label>
-          <input type="text" id="titulo_video" name="titulo_video" placeholder="Ingrese el título del video" maxlength="300" value="{{ form_data.get('titulo_video', '') }}" required>
-        </div>
-
-        <div class="ad-field">
-          <label for="url">URL del Video (YouTube)</label>
-          <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="500" value="{{ form_data.get('url', '') }}" required>
-          <!-- YOUTUBE PREVIEW -->
-          <div class="url-preview" id="url-preview">
-            <iframe id="yt-iframe" allowfullscreen></iframe>
-            <div class="url-preview-label">Vista previa · YouTube</div>
-          </div>
-        </div>
-
-        <div class="ad-field">
-          <label for="descripcion">Descripción</label>
-          <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escriba una descripción del video..." maxlength="5000">{{ form_data.get('descripcion', '') }}</textarea>
-        </div>
-
-        <div class="ad-field">
-          <label for="jornada_jugada">Jornada / Fecha Jugada</label>
-          <input type="number" id="jornada_jugada" name="jornada_jugada" min="1" max="99" placeholder="Ej: 1, 2, 3..." value="{{ form_data.get('jornada_jugada', '') }}">
-        </div>
-
-        <div class="ad-form-acciones">
-          <button type="submit" class="ad-btn ad-btn-primario">✓ Subir Video</button>
-        </div>
-
-      </form>
+    {% set modo = form_data.get('tipo', 'archivo' if r2_habilitado else 'youtube') %}
+    {% if r2_habilitado %}
+    <div class="ad-field">
+      <span class="ad-label">¿Cómo querés publicarlo?</span>
+      <div class="vd-modos">
+        <label class="vd-modo"><input type="radio" name="tipo" value="archivo" {{ 'checked' if modo == 'archivo' }}> Subir un video</label>
+        <label class="vd-modo"><input type="radio" name="tipo" value="youtube" {{ 'checked' if modo != 'archivo' }}> Enlace de YouTube</label>
+      </div>
     </div>
+    {% else %}
+    <input type="hidden" name="tipo" value="youtube">
+    {% endif %}
+
+    <div class="ad-field">
+      <label for="titulo_video">Título del Video</label>
+      <input type="text" id="titulo_video" name="titulo_video" placeholder="Ingrese el título del video" maxlength="300" value="{{ form_data.get('titulo_video', '') }}" required>
+    </div>
+
+    {% if r2_habilitado %}
+    <div class="ad-field" id="bloque-archivo">
+      <label for="archivo">Video (MP4, WEBM o MOV)</label>
+      <input type="file" id="archivo" accept="video/mp4,video/webm,video/quicktime,video/*">
+      <p class="vd-aviso">Hasta {{ max_mb }} MB y {{ max_seg // 60 }} min {{ ('%02d s' % (max_seg % 60)) if max_seg % 60 else '' }}. Grabá en 1080p o menos. En iPhone: Ajustes → Cámara → Formatos → «Más compatible», si no el video puede no verse en algunas computadoras.</p>
+      <div class="vd-prev" id="vd-prev"><video id="vd-video" controls playsinline muted preload="metadata"></video></div>
+      <div class="vd-progreso" id="vd-progreso">
+        <div class="vd-barra"><span id="vd-barra"></span></div>
+        <div class="vd-estado" id="vd-estado"></div>
+      </div>
+    </div>
+    {% endif %}
+
+    <div class="ad-field" id="bloque-youtube">
+      <label for="url">URL del Video (YouTube)</label>
+      <input type="text" id="url" name="url" placeholder="https://www.youtube.com/watch?v=..." maxlength="500" value="{{ form_data.get('url', '') }}" {{ 'required' if modo != 'archivo' }}>
+      <div class="url-preview" id="url-preview">
+        <iframe id="yt-iframe" allowfullscreen></iframe>
+        <div class="url-preview-label">Vista previa · YouTube</div>
+      </div>
+    </div>
+
+    <div class="ad-field">
+      <label for="descripcion">Descripción</label>
+      <textarea id="descripcion" name="descripcion" rows="4" placeholder="Escriba una descripción del video..." maxlength="5000">{{ form_data.get('descripcion', '') }}</textarea>
+    </div>
+
+    <div class="ad-field">
+      <label for="jornada_jugada">Jornada / Fecha Jugada</label>
+      <input type="number" id="jornada_jugada" name="jornada_jugada" min="1" max="99" placeholder="Ej: 1, 2, 3..." value="{{ form_data.get('jornada_jugada', '') }}">
+    </div>
+
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario" id="btn-subir">✓ Subir Video</button>
+    </div>
+  </form>
+</div>
+
+<div class="vd-lista">
+  <h3>{{ 'Todos los videos' if usuario.rol|lower == 'administrador' else 'Mis videos' }}</h3>
+  {% if mis_videos %}
+  <div class="ad-tabla-wrap">
+    <table class="ad-tabla">
+      <thead><tr><th>Título</th><th>Tipo</th><th>Fecha</th><th></th></tr></thead>
+      <tbody>
+        {% for v in mis_videos %}
+        <tr>
+          <td class="vd-titulo">{{ v.titulo_video }}</td>
+          <td>{% if v.tipo == 'archivo' %}<span class="ad-badge ad-badge-info">Archivo</span>{% else %}<span class="ad-badge">YouTube</span>{% endif %}</td>
+          <td>{{ v.fecha_subida.strftime('%d/%m/%Y') if v.fecha_subida else '—' }}</td>
+          <td>
+            <div class="vd-acciones">
+              <a class="ad-btn ad-btn-sm" href="{{ url_for('views.editar_video', id_video=v.id_video) }}">Editar</a>
+              <form method="POST" action="{{ url_for('views.eliminar_video', id_video=v.id_video) }}" class="js-eliminar" data-titulo="{{ v.titulo_video }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Eliminar</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="vd-aviso">Todavía no hay videos cargados.</p>
+  {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-    // ── YOUTUBE PREVIEW ──
-    const urlInput   = document.getElementById("url");
-    const previewBox = document.getElementById("url-preview");
-    const iframe     = document.getElementById("yt-iframe");
+(function () {
+  const form = document.getElementById("form-video");
+  const urlInput = document.getElementById("url");
+  const previewBox = document.getElementById("url-preview");
+  const iframe = document.getElementById("yt-iframe");
+  const bloqueArchivo = document.getElementById("bloque-archivo");
+  const bloqueYoutube = document.getElementById("bloque-youtube");
+  const radios = form.querySelectorAll('input[name="tipo"][type="radio"]');
+  const inputArchivo = document.getElementById("archivo");
+  const maxBytes = parseInt(form.dataset.maxMb, 10) * 1024 * 1024;
+  const maxSeg = parseInt(form.dataset.maxSeg, 10);
+  const csrf = form.querySelector('input[name="csrf_token"]').value;
+  let posterBlob = null, duracionOk = true, subiendo = false;
 
-    function getYouTubeId(url) {
-      const patterns = [
-        /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/
-      ];
-      for (const p of patterns) {
-        const m = url.match(p);
-        if (m) return m[1];
+  // ── YOUTUBE PREVIEW ──
+  function getYouTubeId(url) {
+    const m = url.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/);
+    return m ? m[1] : null;
+  }
+  let debounceTimer;
+  urlInput.addEventListener("input", function () {
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      const id = getYouTubeId(this.value.trim());
+      if (id) { iframe.src = "https://www.youtube.com/embed/" + id; previewBox.style.display = "block"; }
+      else { previewBox.style.display = "none"; iframe.src = ""; }
+    }, 500);
+  });
+
+  // ── MODO ARCHIVO / YOUTUBE ──
+  function modo() {
+    const r = form.querySelector('input[name="tipo"]:checked');
+    return r ? r.value : "youtube";
+  }
+  function aplicarModo() {
+    const archivo = modo() === "archivo" && bloqueArchivo;
+    if (bloqueArchivo) bloqueArchivo.style.display = archivo ? "" : "none";
+    bloqueYoutube.style.display = archivo ? "none" : "";
+    urlInput.required = !archivo;
+  }
+  radios.forEach(r => r.addEventListener("change", aplicarModo));
+  aplicarModo();
+
+  // ── ARCHIVO: validar, previsualizar y sacar miniatura ──
+  const prev = document.getElementById("vd-prev");
+  const vid = document.getElementById("vd-video");
+  const estado = document.getElementById("vd-estado");
+  const barra = document.getElementById("vd-barra");
+  const progreso = document.getElementById("vd-progreso");
+
+  function tipoMime(f) {
+    if (f.type) return f.type;
+    const ext = (f.name.split(".").pop() || "").toLowerCase();
+    return { mp4: "video/mp4", webm: "video/webm", mov: "video/quicktime" }[ext] || "";
+  }
+  function msg(t, error) { progreso.style.display = "block"; estado.textContent = t; estado.style.color = error ? "var(--danger)" : ""; }
+
+  function capturarPoster() {
+    const w = Math.min(vid.videoWidth || 0, 960);
+    if (!w) return;
+    const c = document.createElement("canvas");
+    c.width = w; c.height = Math.round(w * vid.videoHeight / vid.videoWidth);
+    c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);
+    c.toBlob(b => { posterBlob = b && b.size <= 500 * 1024 ? b : null; if (b && !posterBlob) c.toBlob(b2 => { posterBlob = b2 && b2.size <= 500 * 1024 ? b2 : null; }, "image/jpeg", 0.5); }, "image/jpeg", 0.8);
+  }
+
+  if (inputArchivo) inputArchivo.addEventListener("change", function () {
+    posterBlob = null; duracionOk = true; prev.style.display = "none"; progreso.style.display = "none";
+    const f = this.files[0];
+    if (!f) return;
+    if (!["video/mp4", "video/webm", "video/quicktime"].includes(tipoMime(f))) { msg("Formato no admitido. Subí un video MP4, WEBM o MOV.", true); this.value = ""; return; }
+    if (f.size > maxBytes) { msg("El archivo pesa " + Math.round(f.size / 1048576) + " MB y el máximo es " + form.dataset.maxMb + " MB.", true); this.value = ""; return; }
+    vid.onloadedmetadata = function () {
+      if (isFinite(vid.duration) && vid.duration > maxSeg) {
+        duracionOk = false;
+        msg("El video dura " + Math.ceil(vid.duration) + " s y el máximo es " + maxSeg + " s.", true);
+      } else { vid.currentTime = Math.min(1, (vid.duration || 1) / 2); }
+    };
+    vid.onseeked = capturarPoster;
+    vid.onerror = function () { msg("Este navegador no puede reproducir el video (¿formato HEVC?). Podés subirlo igual, pero puede no verse en todas las computadoras.", false); };
+    vid.src = URL.createObjectURL(f);
+    prev.style.display = "block";
+  });
+
+  // ── SUBIDA DIRECTA A R2 ──
+  async function firmar(tipo_mime, tamano, poster) {
+    const r = await fetch(form.dataset.firma, {
+      method: "POST", credentials: "same-origin",
+      headers: { "Content-Type": "application/json", "X-CSRFToken": csrf },
+      body: JSON.stringify({ tipo_mime, tamano, poster })
+    });
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "No se pudo preparar la subida.");
+    return d;
+  }
+  function subir(url, blob, cabeceras, alProgreso) {
+    return new Promise((ok, fallo) => {
+      const x = new XMLHttpRequest();
+      x.open("PUT", url);
+      Object.keys(cabeceras).forEach(k => x.setRequestHeader(k, cabeceras[k]));
+      x.upload.onprogress = e => { if (e.lengthComputable) alProgreso(e.loaded / e.total); };
+      x.onload = () => x.status >= 200 && x.status < 300 ? ok() : fallo(new Error("La subida falló (" + x.status + ")."));
+      x.onerror = () => fallo(new Error("Se cortó la conexión durante la subida."));
+      x.send(blob);
+    });
+  }
+
+  form.addEventListener("submit", async function (e) {
+    if (modo() !== "archivo") return;
+    e.preventDefault();
+    if (subiendo) return;
+    const f = inputArchivo.files[0];
+    if (!f) { msg("Elegí el video que querés subir.", true); return; }
+    if (!duracionOk) return;
+    const boton = document.getElementById("btn-subir");
+    subiendo = true; boton.disabled = true;
+    try {
+      msg("Subiendo video… 0%");
+      const v = await firmar(tipoMime(f), f.size, false);
+      await subir(v.url, f, v.cabeceras, p => { barra.style.width = Math.round(p * 100) + "%"; estado.textContent = "Subiendo video… " + Math.round(p * 100) + "%"; });
+      document.getElementById("clave_archivo").value = v.clave;
+      if (posterBlob) {
+        try {
+          const p = await firmar("image/jpeg", posterBlob.size, true);
+          await subir(p.url, posterBlob, p.cabeceras, () => {});
+          document.getElementById("clave_poster").value = p.clave;
+        } catch (_) { /* sin miniatura: se publica igual */ }
       }
-      return null;
+      estado.textContent = "Publicando…";
+      HTMLFormElement.prototype.submit.call(form);
+    } catch (err) {
+      msg(err.message, true); barra.style.width = "0"; boton.disabled = false; subiendo = false;
     }
+  });
 
-    let debounceTimer;
-    urlInput.addEventListener("input", function () {
-      clearTimeout(debounceTimer);
-      debounceTimer = setTimeout(() => {
-        const id = getYouTubeId(this.value.trim());
-        if (id) {
-          iframe.src = `https://www.youtube.com/embed/${id}`;
-          previewBox.style.display = "block";
-        } else {
-          previewBox.style.display = "none";
-          iframe.src = "";
-        }
-      }, 500);
-    });
+  // ── CONFIRMAR ELIMINACIÓN ──
+  document.querySelectorAll(".js-eliminar").forEach(f => f.addEventListener("submit", e => {
+    if (!confirm("¿Eliminar el video «" + f.dataset.titulo + "»? No se puede deshacer.")) e.preventDefault();
+  }));
 
-    // ── FLASH ANIMATIONS ──
-    document.addEventListener("DOMContentLoaded", () => {
-      document.querySelectorAll(".flash-message").forEach(flash => {
-        setTimeout(() => {
-          flash.style.opacity = "1";
-          flash.style.transform = "translateY(0)";
-        }, 100);
-        setTimeout(() => {
-          flash.style.opacity = "0";
-          flash.style.transform = "translateY(-12px)";
-          setTimeout(() => flash.remove(), 400);
-        }, 3000);
-      });
+  // ── FLASH ANIMATIONS ──
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".flash-message").forEach(flash => {
+      setTimeout(() => { flash.style.opacity = "1"; flash.style.transform = "translateY(0)"; }, 100);
+      setTimeout(() => { flash.style.opacity = "0"; flash.style.transform = "translateY(-12px)"; setTimeout(() => flash.remove(), 400); }, 3000);
     });
-  </script>
+  });
+})();
+</script>
 {% endblock %}

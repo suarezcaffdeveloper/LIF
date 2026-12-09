@@ -5559,10 +5559,16 @@ def _datos_formulario_video(**extra):
 
 def _videos_gestionables():
     """Admin: todos los videos. Periodista: solo los suyos."""
-    q = Video.query.order_by(Video.fecha_subida.desc())
-    if _rol_video() != "administrador":
-        q = q.filter(Video.id_autor == current_user.id_usuario)
-    return q.all()
+    try:
+        q = Video.query.order_by(Video.fecha_subida.desc())
+        if _rol_video() != "administrador":
+            q = q.filter(Video.id_autor == current_user.id_usuario)
+        return q.all()
+    except Exception:
+        # Si la base falla, el formulario igual debe mostrarse con su mensaje de error.
+        db.session.rollback()
+        current_app.logger.exception("No se pudo listar los videos")
+        return []
 
 
 @views.route('/cargar_video', methods=['GET', 'POST'])

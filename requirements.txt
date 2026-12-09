@@ -19,3 +19,5 @@ requests
 Flask-Compress
 Flask-WTF
 nh3
+
+boto3

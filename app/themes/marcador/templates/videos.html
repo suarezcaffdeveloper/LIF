@@ -9,7 +9,7 @@
     <div class="cards">
       {% for video in videos %}
       <article class="ncard">
-        <div class="vf"><iframe src="{{ video.url | video_embed }}" title="{{ video.titulo_video }}" loading="lazy" allowfullscreen></iframe></div>
+        <div class="vf">{{ video | video_player }}</div>
         <div class="bd">
           <span class="meta">{{ video.fecha_subida.strftime('%d/%m/%Y') }}</span>
           <h3>{{ video.titulo_video }}</h3>

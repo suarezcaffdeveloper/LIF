@@ -282,6 +282,10 @@ class Video(db.Model):
     fecha_subida = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
     id_autor = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=False)
     jornada_jugada = db.Column(db.Integer, nullable=True)
+    # 'youtube' (enlace) o 'archivo' (subido a R2; `url` es la URL pública del archivo).
+    tipo = db.Column(db.String(20), nullable=False, default='youtube', server_default='youtube')
+    poster_url = db.Column(db.String(500), nullable=True)
+    tamano_bytes = db.Column(db.BigInteger, nullable=True)
 
     autor = db.relationship('Usuario', back_populates='videos', lazy='joined')
 
