@@ -1139,7 +1139,8 @@ def crear_periodista():
         periodista = Usuario(
             nombre_completo=nombre,
             email=email,
-            rol='periodista'
+            rol='periodista',
+            debe_cambiar_password=True,  # la clave del mail es temporal
         )
         periodista.set_password(password)
         try:

@@ -418,6 +418,9 @@ def create_app():
     from .routes.views import views
     app.register_blueprint(views)
 
+    from .routes.cuenta import cuenta
+    app.register_blueprint(cuenta)
+
     return app
 
 

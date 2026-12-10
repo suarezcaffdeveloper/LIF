@@ -229,6 +229,9 @@ class Usuario(db.Model):
     # False = dado de baja (p. ej. un periodista que ya no publica): no puede
     # iniciar sesión ni publicar, pero su contenido se conserva.
     activo = db.Column(db.Boolean, nullable=False, default=True, server_default=db.true())
+    # True = tiene una contraseña temporal (alta de periodista): debe elegir una propia
+    # en el primer ingreso (ver app/routes/cuenta.py).
+    debe_cambiar_password = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
 
     noticias = db.relationship('Noticia', back_populates='autor', lazy='select', cascade='all, delete-orphan')
     videos = db.relationship('Video', back_populates='autor', lazy='select', cascade='all, delete-orphan')

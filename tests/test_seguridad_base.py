@@ -41,6 +41,7 @@ RUTAS_POST = [
     "/cargar_noticia",
     "/recalcular_tabla/Primera",
     "/logout",
+    "/cambiar_password",
 ]
 
 

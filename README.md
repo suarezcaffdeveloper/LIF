@@ -447,6 +447,7 @@ Los visitantes pueden consultar sin registrarse:
 - Protección de rutas privadas con el decorador `@login_required`.
 - **Login**: mensaje único ("Email o contraseña incorrectos") exista o no el email, con el mismo costo de CPU. Límite de intentos fallidos en memoria (`app/utils/rate_limit.py`): 5 por IP+email, 20 por IP y 30 por email cada 15 minutos (HTTP 429 + `Retry-After`). El registro admite 10 intentos por IP por hora. En Render se usa `ProxyFix` para tomar la IP real.
 - La sesión se regenera al iniciar sesión (anti fijación) y **cerrar sesión es solo por POST** con token CSRF: los enlaces "Salir" de cada tema envían el formulario oculto de `app/templates/_logout_form.html`.
+- **Cambio de contraseña obligatorio**: el periodista que crea el administrador queda con `debe_cambiar_password=True` y, hasta elegir una contraseña propia (8 a 128 caracteres, distinta de la temporal), solo puede usar `/cambiar_password` y cerrar sesión (`app/routes/cuenta.py`). Hay un límite de 5 intentos fallidos por usuario cada 15 minutos para la contraseña actual. Las cuentas anteriores a esta función no quedan marcadas.
 - Registro y alta de periodistas validan nombre, email y largo de contraseña (8 a 128).
 
 ### Control de acceso por rol
