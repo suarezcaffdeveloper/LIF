@@ -1097,6 +1097,19 @@ def generar_password(longitud=10):
     caracteres = string.ascii_letters + string.digits
     return ''.join(secrets.choice(caracteres) for _ in range(longitud))
 
+def _render_periodistas(nombre, email):
+    periodistas = (
+        Usuario.query
+        .filter(Usuario.rol == 'periodista', Usuario.es_demo.is_(False))
+        .order_by(func.lower(Usuario.nombre_completo), Usuario.id_usuario)
+        .all()
+    )
+    return render_template(
+        "plantillasAdmin/crear_periodista.html",
+        nombre=nombre, email=email, periodistas=periodistas,
+    )
+
+
 @views.route('/crear_periodista', methods=['GET', 'POST'])
 @admin_required
 def crear_periodista():
@@ -1110,26 +1123,18 @@ def crear_periodista():
         error = _validar_nombre_email(nombre, email)
         if error:
             flash(error, "danger")
-            return render_template("plantillasAdmin/crear_periodista.html", nombre=nombre, email=email)
+            return _render_periodistas(nombre, email)
 
         # Verificar que los emails coincidan
         if email != email_confirm:
             flash("Los correos electrónicos no coinciden.", "danger")
             # Renderizamos el template con los valores ingresados
-            return render_template(
-                "plantillasAdmin/crear_periodista.html",
-                nombre=nombre,
-                email=email
-            )
+            return _render_periodistas(nombre, email)
 
         # Verificar si ya existe (sin distinguir mayúsculas)
         if Usuario.query.filter(func.lower(Usuario.email) == email.lower()).first():
             flash("El email ya está registrado.", "danger")
-            return render_template(
-                "plantillasAdmin/crear_periodista.html",
-                nombre=nombre,
-                email=email
-            )
+            return _render_periodistas(nombre, email)
 
         # Generar contraseña automáticamente
         import secrets, string
@@ -1149,16 +1154,16 @@ def crear_periodista():
         except IntegrityError:  # alta simultánea del mismo email
             db.session.rollback()
             flash("El email ya está registrado.", "danger")
-            return render_template("plantillasAdmin/crear_periodista.html", nombre=nombre, email=email)
+            return _render_periodistas(nombre, email)
 
         # Enviar mail con contraseña generada
         enviar_mail_periodista(email, nombre, password)
 
         flash("Periodista creado y credenciales enviadas por email.", "success")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
 
     # GET: simplemente renderizamos template vacío
-    return render_template("plantillasAdmin/crear_periodista.html", nombre="", email="")
+    return _render_periodistas("", "")
 
 
 # ---------------- LISTADO / EDICIÓN / BAJA DE PERIODISTAS ----------------
@@ -1170,18 +1175,6 @@ def _periodista_o_404(id_usuario):
     return p
 
 
-@views.route('/periodistas')
-@admin_required
-def listar_periodistas():
-    periodistas = (
-        Usuario.query
-        .filter(Usuario.rol == 'periodista', Usuario.es_demo.is_(False))
-        .order_by(func.lower(Usuario.nombre_completo), Usuario.id_usuario)
-        .all()
-    )
-    return render_template("plantillasAdmin/periodistas.html", periodistas=periodistas)
-
-
 @views.route('/periodistas/<int:id_usuario>/email', methods=['POST'])
 @admin_required
 def editar_email_periodista(id_usuario):
@@ -1191,7 +1184,7 @@ def editar_email_periodista(id_usuario):
     error = _validar_nombre_email(periodista.nombre_completo or "-", email)
     if error:
         flash(error, "danger")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
 
     repetido = Usuario.query.filter(
         func.lower(Usuario.email) == email.lower(),
@@ -1199,7 +1192,7 @@ def editar_email_periodista(id_usuario):
     ).first()
     if repetido:
         flash("Ese email ya está registrado.", "danger")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
 
     try:
         periodista.email = email
@@ -1207,15 +1200,15 @@ def editar_email_periodista(id_usuario):
     except IntegrityError:
         db.session.rollback()
         flash("Ese email ya está registrado.", "danger")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
     except Exception:
         db.session.rollback()
         current_app.logger.exception("Error al editar el email del periodista")
         flash("No se pudo guardar el email. Probá de nuevo.", "danger")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
 
     flash("Email actualizado.", "success")
-    return redirect(url_for('views.listar_periodistas'))
+    return redirect(url_for('views.crear_periodista'))
 
 
 def _cambiar_estado_periodista(id_usuario, activo):
@@ -1227,13 +1220,13 @@ def _cambiar_estado_periodista(id_usuario, activo):
         db.session.rollback()
         current_app.logger.exception("Error al cambiar el estado del periodista")
         flash("No se pudo cambiar el estado. Probá de nuevo.", "danger")
-        return redirect(url_for('views.listar_periodistas'))
+        return redirect(url_for('views.crear_periodista'))
     nombre = periodista.nombre_completo or periodista.email
     if activo:
         flash(f"«{nombre}» fue dado de alta y puede volver a publicar.", "success")
     else:
         flash(f"«{nombre}» fue dado de baja y ya no puede publicar. Su contenido se conserva.", "success")
-    return redirect(url_for('views.listar_periodistas'))
+    return redirect(url_for('views.crear_periodista'))
 
 
 @views.route('/periodistas/<int:id_usuario>/baja', methods=['POST'])

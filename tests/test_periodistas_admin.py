@@ -7,7 +7,7 @@ from app.database.db import db
 from app.models.models import Noticia, Usuario
 from conftest import _crear_usuario, _login, token_de
 
-LISTA = "/periodistas"
+LISTA = "/crear_periodista"
 CLAVE = "clave-segura-123"
 
 
@@ -73,13 +73,13 @@ class TestListado:
 class TestEditarEmail:
     def test_valido(self, app, admin):
         id_ = _periodista(app)
-        r = _post(admin, f"{LISTA}/{id_}/email", email="nuevo@test.local")
+        r = _post(admin, f"/periodistas/{id_}/email", email="nuevo@test.local")
         assert r.status_code == 302
         assert _email(app, id_) == "nuevo@test.local"
 
     def test_la_clave_sigue_valiendo_con_el_email_nuevo(self, app, admin):
         id_ = _periodista(app)
-        _post(admin, f"{LISTA}/{id_}/email", email="nuevo@test.local")
+        _post(admin, f"/periodistas/{id_}/email", email="nuevo@test.local")
         c = app.test_client()
         r = _login(c, "nuevo@test.local")
         assert r.status_code == 302 and "panel_periodista" in r.headers["Location"]
@@ -87,37 +87,37 @@ class TestEditarEmail:
     @pytest.mark.parametrize("malo", ["", "sin-arroba", "a@b", "x" * 250 + "@t.com", "a b@t.com"])
     def test_invalido(self, app, admin, malo):
         id_ = _periodista(app)
-        _post(admin, f"{LISTA}/{id_}/email", email=malo)
+        _post(admin, f"/periodistas/{id_}/email", email=malo)
         assert _email(app, id_) == "juan@test.local"
 
     def test_repetido_sin_distinguir_mayusculas(self, app, admin):
         id_ = _periodista(app)
         _periodista(app, "otro@test.local")
-        _post(admin, f"{LISTA}/{id_}/email", email="OTRO@test.local")
+        _post(admin, f"/periodistas/{id_}/email", email="OTRO@test.local")
         assert _email(app, id_) == "juan@test.local"
 
     def test_mismo_email_propio_no_falla(self, app, admin):
         id_ = _periodista(app)
-        _post(admin, f"{LISTA}/{id_}/email", email="JUAN@test.local")
+        _post(admin, f"/periodistas/{id_}/email", email="JUAN@test.local")
         assert _email(app, id_) == "JUAN@test.local"
 
     def test_no_edita_no_periodistas(self, app, admin):
         id_ = _crear_usuario(app, "comun@test.local", "usuario")
-        assert _post(admin, f"{LISTA}/{id_}/email", email="n@test.local").status_code == 404
+        assert _post(admin, f"/periodistas/{id_}/email", email="n@test.local").status_code == 404
         assert _email(app, id_) == "comun@test.local"
 
     def test_id_inexistente(self, admin):
-        assert _post(admin, f"{LISTA}/9999/email", email="n@test.local").status_code == 404
+        assert _post(admin, f"/periodistas/9999/email", email="n@test.local").status_code == 404
 
     def test_sin_csrf(self, app, admin):
         id_ = _periodista(app)
-        r = admin.post(f"{LISTA}/{id_}/email", data={"email": "n@test.local"})
+        r = admin.post(f"/periodistas/{id_}/email", data={"email": "n@test.local"})
         assert r.status_code in (400, 403)
         assert _email(app, id_) == "juan@test.local"
 
     def test_no_cambia_nombre_ni_rol(self, app, admin):
         id_ = _periodista(app, nombre="Juan P")
-        _post(admin, f"{LISTA}/{id_}/email", email="n@test.local", nombre_completo="Hack", rol="administrador")
+        _post(admin, f"/periodistas/{id_}/email", email="n@test.local", nombre_completo="Hack", rol="administrador")
         with app.app_context():
             u = db.session.get(Usuario, id_)
             assert u.nombre_completo == "Juan P" and u.rol == "periodista"
@@ -126,20 +126,20 @@ class TestEditarEmail:
 class TestBajaAlta:
     def test_baja_y_alta(self, app, admin):
         id_ = _periodista(app)
-        assert _post(admin, f"{LISTA}/{id_}/baja").status_code == 302
+        assert _post(admin, f"/periodistas/{id_}/baja").status_code == 302
         assert _estado(app, id_) is False
         assert "De baja" in admin.get(LISTA).get_data(as_text=True)
-        _post(admin, f"{LISTA}/{id_}/alta")
+        _post(admin, f"/periodistas/{id_}/alta")
         assert _estado(app, id_) is True
 
     def test_baja_no_aplica_a_no_periodistas(self, app, admin):
         id_ = _crear_usuario(app, "comun@test.local", "usuario")
-        assert _post(admin, f"{LISTA}/{id_}/baja").status_code == 404
+        assert _post(admin, f"/periodistas/{id_}/baja").status_code == 404
         assert _estado(app, id_) is True
 
     def test_dado_de_baja_no_puede_entrar(self, app, admin):
         id_ = _periodista(app)
-        _post(admin, f"{LISTA}/{id_}/baja")
+        _post(admin, f"/periodistas/{id_}/baja")
         c = app.test_client()
         r = _login(c, "juan@test.local")
         assert "login" in r.headers["Location"].lower()
@@ -147,8 +147,8 @@ class TestBajaAlta:
 
     def test_reactivado_puede_entrar(self, app, admin):
         id_ = _periodista(app)
-        _post(admin, f"{LISTA}/{id_}/baja")
-        _post(admin, f"{LISTA}/{id_}/alta")
+        _post(admin, f"/periodistas/{id_}/baja")
+        _post(admin, f"/periodistas/{id_}/alta")
         c = app.test_client()
         r = _login(c, "juan@test.local")
         assert "panel_periodista" in r.headers["Location"]
@@ -158,7 +158,7 @@ class TestBajaAlta:
         c = app.test_client()
         _login(c, "juan@test.local")
         assert c.get("/panel_periodista").status_code == 200
-        _post(admin, f"{LISTA}/{id_}/baja")
+        _post(admin, f"/periodistas/{id_}/baja")
         r = c.get("/panel_periodista")
         assert r.status_code in (302, 401)
         assert c.get("/cargar_noticia").status_code in (302, 401)
@@ -168,7 +168,7 @@ class TestBajaAlta:
         c = app.test_client()
         _login(c, "juan@test.local")
         tk = token_de(c, "/cargar_noticia")
-        _post(admin, f"{LISTA}/{id_}/baja")
+        _post(admin, f"/periodistas/{id_}/baja")
         r = c.post("/cargar_noticia", data={"csrf_token": tk, "titulo": "X", "contenido": "<p>y</p>",
                                             "categoria": "Liga"}, content_type="multipart/form-data")
         assert r.status_code in (302, 400, 401, 403)
@@ -182,7 +182,7 @@ class TestBajaAlta:
         c.post("/cargar_noticia", data={"csrf_token": token_de(c, "/cargar_noticia"), "titulo": "Previa",
                                         "contenido": "<p>hola</p>", "categoria": "Liga"},
                content_type="multipart/form-data")
-        _post(admin, f"{LISTA}/{id_}/baja")
+        _post(admin, f"/periodistas/{id_}/baja")
         with app.app_context():
             assert Noticia.query.count() == 1
             assert db.session.get(Usuario, id_) is not None

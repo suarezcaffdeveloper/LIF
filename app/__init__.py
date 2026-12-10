@@ -99,10 +99,10 @@ def create_app():
     app.jinja_env.filters["cdn"] = cdn
     app.jinja_env.filters["sanear"] = sanear
     app.jinja_env.filters["video_embed"] = video_embed
+    app.jinja_env.filters["video_enlace"] = video_enlace
     app.jinja_env.filters["video_player"] = video_player
     app.jinja_env.filters["video_href"] = video_href
     app.jinja_env.filters["video_miniatura"] = video_miniatura
-    app.jinja_env.filters["video_enlace"] = video_enlace
 
     # Tema visual: `TEMA` (variable de entorno) o el tema configurado en la liga.
     # Con DEMO_TEMAS=1 cada visita puede elegir tema y color (modo escaparate de la demo pública).

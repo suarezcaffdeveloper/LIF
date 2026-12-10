@@ -10,7 +10,6 @@ RUTAS_ADMIN = [
     ("POST", "/admin/capturas/generar"),
     ("GET", "/crear_periodista"),
     ("POST", "/crear_periodista"),
-    ("GET", "/periodistas"),
     ("POST", "/periodistas/1/email"),
     ("POST", "/periodistas/1/baja"),
     ("POST", "/periodistas/1/alta"),
