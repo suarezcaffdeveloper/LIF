@@ -2,7 +2,7 @@
 {% block title %}Fixture {{ torneo.nombre }} {{ temporada.nombre }} · Mayores{% endblock %}
 {% block page_title %}Fixture {{ torneo.nombre }} {{ temporada.nombre }} · Mayores{% endblock %}
 {% block page_sub %}Sorteo completado. Revisá las jornadas y los clásicos antes de publicar.{% endblock %}
-{% block page_actions %}<a href="{{ url_for('views.cargar_fixture_mayores_view') }}" class="ad-btn">← Volver a carga manual</a>{% endblock %}
+{% block page_actions %}<a href="{{ url_for('views.cargar_fixture_mayores_view') }}" class="ad-btn">← Volver a carga manual</a> <a href="{{ url_for('views.fixture_horarios_mayores') }}" class="ad-btn ad-btn-primario">Fechas y horarios →</a>{% endblock %}
 
 {% block content %}
 <!-- BOMBO OVERLAY -->

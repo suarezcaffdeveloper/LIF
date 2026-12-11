@@ -2726,6 +2726,192 @@ def vista_fixture_generado_mayores():
 
 
 # ====================================================
+# FECHAS Y HORARIOS DEL FIXTURE (mayores e inferiores)
+# ====================================================
+# Orden de las categorías dentro de un cruce: la que juega primero va arriba.
+_HORARIOS_GRUPOS = {
+    'mayores': {
+        'titulo': 'Mayores',
+        'categorias': ['reserva', 'primera'],
+        'nombres': {'reserva': 'Reserva', 'primera': 'Primera'},
+        'volver': 'views.cargar_fixture_mayores_view',
+        'guardar': 'views.guardar_horarios_mayores',
+        'endpoint': 'views.fixture_horarios_mayores',
+    },
+    'inferiores': {
+        'titulo': 'Inferiores',
+        'categorias': ['septima', 'sexta', 'quinta'],
+        'nombres': {'septima': 'Séptima', 'sexta': 'Sexta', 'quinta': 'Quinta'},
+        'volver': 'views.cargar_fixture_inferiores',
+        'guardar': 'views.guardar_horarios_inferiores',
+        'endpoint': 'views.fixture_horarios_inferiores',
+    },
+}
+
+
+def _torneo_activo_actual():
+    temporada = Temporada.query.filter_by(activa=True).first()
+    torneo = (
+        Torneo.query.filter_by(activo=True, temporada_id=temporada.id).first()
+        if temporada else None
+    )
+    return temporada, torneo
+
+
+def _partidos_del_grupo(torneo, categorias):
+    return (
+        Partido.query
+        .filter(
+            Partido.torneo_id == torneo.id,
+            func.lower(func.trim(Partido.categoria)).in_(categorias),
+        )
+        .order_by(Partido.jornada, Partido.id)
+        .all()
+    )
+
+
+def _vista_horarios(grupo):
+    cfg = _HORARIOS_GRUPOS[grupo]
+    temporada, torneo = _torneo_activo_actual()
+    if not torneo:
+        flash("No hay torneo activo.", "danger")
+        return redirect(url_for(cfg['volver']))
+
+    categorias = cfg['categorias']
+    partidos = _partidos_del_grupo(torneo, categorias)
+    clubes = {c.id: c for c in Club.query.all()}
+
+    # {jornada: {(club_local, club_visitante): {categoria: Partido}}}
+    por_jornada = {}
+    for p in partidos:
+        if not p.equipo_local or not p.equipo_visitante:
+            continue
+        cat = (p.categoria or '').strip().lower()
+        clave = (p.equipo_local.club_id, p.equipo_visitante.club_id)
+        por_jornada.setdefault(p.jornada, {}).setdefault(clave, {})[cat] = p
+
+    def incompleta(j):
+        return any(
+            not p.jugado and (p.fecha_partido is None or p.hora_partido is None)
+            for cruce in por_jornada[j].values() for p in cruce.values()
+        )
+
+    todas = sorted(por_jornada)
+    pendientes = [j for j in todas if incompleta(j)]
+
+    pedida = request.args.get('jornada', '')
+    if pedida.isascii() and pedida.isdigit() and int(pedida) in por_jornada:
+        mostrar = [int(pedida)]
+    elif pendientes:
+        primera = pendientes[0]
+        siguiente = [j for j in todas if j > primera][:1]
+        mostrar = [primera] + siguiente
+    else:
+        mostrar = []
+
+    bloques = []
+    for j in mostrar:
+        cruces = []
+        for (loc, vis), cats in por_jornada[j].items():
+            lc, vc = clubes.get(loc), clubes.get(vis)
+            loc_l = (lc.localidad or '').strip().lower() if lc else ''
+            loc_v = (vc.localidad or '').strip().lower() if vc else ''
+            filas = [
+                {'cat': c, 'nombre': cfg['nombres'][c], 'p': cats[c]}
+                for c in categorias if c in cats
+            ]
+            fechas = [f['p'].fecha_partido for f in filas if not f['p'].jugado and f['p'].fecha_partido]
+            fecha_cruce = max(set(fechas), key=fechas.count) if fechas else None
+            for f in filas:
+                fp = f['p'].fecha_partido
+                f['otra_fecha'] = bool(not f['p'].jugado and fp and fp != fecha_cruce)
+            cruces.append({
+                'local': lc.nombre if lc else '?',
+                'visitante': vc.nombre if vc else '?',
+                'clasico': bool(loc_l and loc_v and loc_l == loc_v),
+                'fecha': fecha_cruce,
+                'filas': filas,
+            })
+        cruces.sort(key=lambda c: (c['local'], c['visitante']))
+        bloques.append({'jornada': j, 'cruces': cruces, 'incompleta': j in pendientes})
+
+    return render_template(
+        'plantillasAdmin/fixture_horarios.html',
+        grupo=grupo, cfg=cfg, torneo=torneo, temporada=temporada,
+        bloques=bloques, todas=todas, pendientes=pendientes,
+        jornada_pedida=int(pedida) if (pedida.isascii() and pedida.isdigit()) else None,
+        url_guardar=url_for(cfg['guardar']),
+    )
+
+
+def _guardar_horarios(grupo):
+    cfg = _HORARIOS_GRUPOS[grupo]
+    data = request.get_json(silent=True) or {}
+    _, torneo = _torneo_activo_actual()
+    if not torneo:
+        return jsonify({"error": "No hay torneo activo."}), 400
+
+    try:
+        jornada = _entero_positivo(data.get("jornada"), JORNADA_MAX)
+        items = data.get("partidos")
+        if not isinstance(items, list) or not items or len(items) > 200:
+            raise ValueError("lista inválida")
+        cambios = {}
+        for it in items:
+            pid = _entero_positivo(it.get("id"), 2**31 - 1)
+            fecha = datetime.strptime(it["fecha"], "%Y-%m-%d").date() if it.get("fecha") else None
+            hora = datetime.strptime(it["hora"], "%H:%M").time() if it.get("hora") else None
+            cambios[pid] = (fecha, hora)
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return jsonify({"error": "Datos inválidos: revisá fechas y horas."}), 400
+
+    partidos = Partido.query.filter(Partido.id.in_(list(cambios))).all()
+    if len(partidos) != len(cambios):
+        return jsonify({"error": "Algún partido ya no existe. Recargá la página."}), 400
+
+    for p in partidos:
+        cat = (p.categoria or '').strip().lower()
+        if p.torneo_id != torneo.id or p.jornada != jornada or cat not in cfg['categorias']:
+            return jsonify({"error": "Algún partido no pertenece a esta jornada."}), 400
+        if p.jugado:
+            return jsonify({"error": "Un partido ya jugado no se puede modificar."}), 400
+
+    try:
+        for p in partidos:
+            p.fecha_partido, p.hora_partido = cambios[p.id]
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error en guardar_horarios_%s", grupo)
+        return jsonify({"error": "Error interno al guardar."}), 500
+    return jsonify({"ok": True, "guardados": len(partidos)})
+
+
+@views.route('/fixture_horarios_mayores')
+@admin_required
+def fixture_horarios_mayores():
+    return _vista_horarios('mayores')
+
+
+@views.route('/fixture_horarios_inferiores')
+@admin_required
+def fixture_horarios_inferiores():
+    return _vista_horarios('inferiores')
+
+
+@views.route('/guardar_horarios_mayores', methods=['POST'])
+@admin_required
+def guardar_horarios_mayores():
+    return _guardar_horarios('mayores')
+
+
+@views.route('/guardar_horarios_inferiores', methods=['POST'])
+@admin_required
+def guardar_horarios_inferiores():
+    return _guardar_horarios('inferiores')
+
+
+# ====================================================
 # CARGAR FIXTURE INFERIORES
 # ====================================================
 @views.route('/cargar_fixture_inferiores', methods=['GET'])

@@ -1,0 +1,175 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Fechas y horarios · {{ cfg.titulo }}{% endblock %}
+{% block page_title %}Fechas y horarios · {{ cfg.titulo }}{% endblock %}
+{% block page_sub %}{{ torneo.nombre }} {{ temporada.nombre }}. Elegí el día de cada cruce y la hora de cada categoría.{% endblock %}
+{% block page_actions %}<a href="{{ url_for(cfg.volver) }}" class="ad-btn">← Volver a carga de fixture</a>{% endblock %}
+
+{% block extra_head %}
+<style>
+  .fh-barra { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin-bottom:1.25rem; }
+  .fh-barra .ad-field { margin:0; min-width:220px; }
+  .fh-jornada { margin-bottom:1.5rem; }
+  .fh-jornada-head { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; justify-content:space-between; margin-bottom:1rem; }
+  .fh-cruces { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:1rem; }
+  .fh-cruce { background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:1rem; }
+  .fh-cruce-equipos { font-weight:600; color:var(--text); margin-bottom:.75rem; display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
+  .fh-cruce-equipos small { color:var(--muted); font-weight:400; }
+  .fh-fecha-cruce { margin-bottom:.75rem; }
+  .fh-fila { display:grid; grid-template-columns:5.5rem 1fr auto; gap:.5rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
+  .fh-fila-cat { color:var(--muted); font-size:.9rem; }
+  .fh-otra { grid-column:2 / 4; display:none; }
+  .fh-fila.con-otra .fh-otra { display:block; }
+  .fh-link { background:none; border:0; color:var(--muted); font-size:.8rem; cursor:pointer; text-decoration:underline; padding:0; }
+  .fh-jugado { opacity:.65; }
+  .fh-guardar { display:flex; justify-content:flex-end; margin-top:1rem; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="fh-barra">
+  <div class="ad-field">
+    <label for="fh-sel">Ir a otra jornada</label>
+    <select id="fh-sel" class="ad-form">
+      <option value="">Próximas pendientes</option>
+      {% for j in todas %}
+        <option value="{{ j }}" {% if jornada_pedida == j %}selected{% endif %}>Jornada {{ j }}{% if j in pendientes %} · faltan datos{% endif %}</option>
+      {% endfor %}
+    </select>
+  </div>
+  <span class="ad-badge {% if pendientes %}ad-badge-warn{% else %}ad-badge-ok{% endif %}">
+    {% if pendientes %}{{ pendientes | length }} jornada{{ 's' if pendientes|length != 1 }} con datos pendientes{% else %}Todas las jornadas están completas{% endif %}
+  </span>
+</div>
+
+{% if not todas %}
+  <div class="ad-vacio">No hay partidos cargados para este torneo.</div>
+{% elif not bloques %}
+  <div class="ad-vacio">No quedan jornadas con fecha u hora pendiente. Elegí una jornada arriba si querés corregir algo.</div>
+{% endif %}
+
+{% for b in bloques %}
+<section class="ad-card fh-jornada" data-jornada="{{ b.jornada }}">
+  <div class="fh-jornada-head">
+    <h2 class="ad-h2">Jornada {{ b.jornada }}</h2>
+    {% if b.incompleta %}<span class="ad-badge ad-badge-warn">Faltan datos</span>{% else %}<span class="ad-badge ad-badge-ok">Completa</span>{% endif %}
+  </div>
+
+  <div class="fh-cruces">
+  {% for c in b.cruces %}
+    <div class="fh-cruce">
+      <div class="fh-cruce-equipos">
+        <span>{{ c.local }}</span><small>vs</small><span>{{ c.visitante }}</span>
+        {% if c.clasico %}<span class="ad-badge ad-badge-info">Clásico</span>{% endif %}
+      </div>
+      <div class="ad-field fh-fecha-cruce">
+        <label>Día del cruce</label>
+        <input type="date" class="fh-fecha" value="{{ c.fecha.isoformat() if c.fecha else '' }}">
+      </div>
+      {% for f in c.filas %}
+        {% set p = f.p %}
+        <div class="fh-fila{% if p.jugado %} fh-jugado{% endif %}{% if f.otra_fecha %} con-otra{% endif %}"
+             data-id="{{ p.id }}" data-cat="{{ f.cat }}">
+          <span class="fh-fila-cat">{{ f.nombre }}</span>
+          {% if p.jugado %}
+            <span class="ad-badge">Jugado{% if p.fecha_partido %} · {{ p.fecha_partido.strftime('%d/%m/%Y') }}{% endif %}</span>
+            <span></span>
+          {% else %}
+            <input type="time" class="fh-hora" value="{{ p.hora_partido.strftime('%H:%M') if p.hora_partido else '' }}" aria-label="Hora {{ f.nombre }}">
+            <button type="button" class="fh-link fh-toggle">Otro día</button>
+            <input type="date" class="fh-otra fh-fecha-propia" value="{{ p.fecha_partido.isoformat() if f.otra_fecha else '' }}" aria-label="Día {{ f.nombre }}">
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+  {% endfor %}
+  </div>
+
+  <div class="fh-guardar">
+    <button type="button" class="ad-btn ad-btn-primario fh-btn-guardar">Guardar jornada {{ b.jornada }}</button>
+  </div>
+</section>
+{% endfor %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const URL_GUARDAR = {{ url_guardar | tojson }};
+  const ES_MAYORES = {{ (grupo == 'mayores') | tojson }};
+  const URL_BASE = {{ url_for(cfg.endpoint) | tojson }};
+
+  document.getElementById('fh-sel').addEventListener('change', function () {
+    location.href = this.value ? URL_BASE + '?jornada=' + encodeURIComponent(this.value) : URL_BASE;
+  });
+
+  function sumarHoras(hhmm, horas) {
+    const [h, m] = hhmm.split(':').map(Number);
+    const t = (h + horas + 24) % 24;
+    return String(t).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  }
+
+  document.querySelectorAll('.fh-fila').forEach(function (fila) {
+    const toggle = fila.querySelector('.fh-toggle');
+    if (toggle) {
+      toggle.addEventListener('click', function () {
+        const abre = !fila.classList.contains('con-otra');
+        fila.classList.toggle('con-otra', abre);
+        toggle.textContent = abre ? 'Usar día del cruce' : 'Otro día';
+        const propia = fila.querySelector('.fh-fecha-propia');
+        if (!abre) propia.value = '';
+      });
+      if (fila.classList.contains('con-otra')) toggle.textContent = 'Usar día del cruce';
+    }
+    const hora = fila.querySelector('.fh-hora');
+    if (hora) hora.addEventListener('input', function () { hora.dataset.auto = ''; });
+  });
+
+  // Mayores: al poner la hora de Reserva se sugiere la de Primera (+2 hs), editable.
+  if (ES_MAYORES) {
+    document.querySelectorAll('.fh-cruce').forEach(function (cruce) {
+      const res = cruce.querySelector('.fh-fila[data-cat="reserva"] .fh-hora');
+      const pri = cruce.querySelector('.fh-fila[data-cat="primera"] .fh-hora');
+      if (!res || !pri) return;
+      res.addEventListener('input', function () {
+        if (res.value && (!pri.value || pri.dataset.auto === '1')) {
+          pri.value = sumarHoras(res.value, 2);
+          pri.dataset.auto = '1';
+        }
+      });
+    });
+  }
+
+  document.querySelectorAll('.fh-btn-guardar').forEach(function (btn) {
+    btn.addEventListener('click', async function () {
+      const sec = btn.closest('.fh-jornada');
+      const partidos = [];
+      sec.querySelectorAll('.fh-cruce').forEach(function (cruce) {
+        const fechaCruce = cruce.querySelector('.fh-fecha').value;
+        cruce.querySelectorAll('.fh-fila').forEach(function (fila) {
+          const hora = fila.querySelector('.fh-hora');
+          if (!hora) return; // jugado: no se envía
+          const propia = fila.classList.contains('con-otra') ? fila.querySelector('.fh-fecha-propia').value : '';
+          partidos.push({ id: fila.dataset.id, fecha: propia || fechaCruce, hora: hora.value });
+        });
+      });
+      if (!partidos.length) { ElTablonAdmin.aviso('info', 'No hay partidos para guardar en esta jornada.'); return; }
+      btn.disabled = true;
+      try {
+        const r = await fetch(URL_GUARDAR, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ jornada: Number(sec.dataset.jornada), partidos: partidos })
+        });
+        const d = await r.json().catch(function () { return {}; });
+        if (!r.ok) { ElTablonAdmin.aviso('danger', d.error || 'No se pudo guardar.'); return; }
+        ElTablonAdmin.aviso('success', 'Jornada ' + sec.dataset.jornada + ' guardada.');
+      } catch (e) {
+        ElTablonAdmin.aviso('danger', 'Sin conexión. Probá de nuevo.');
+      } finally {
+        btn.disabled = false;
+      }
+    });
+  });
+})();
+</script>
+{% endblock %}

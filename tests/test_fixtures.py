@@ -169,3 +169,68 @@ class TestGeneracionAutomatica:
         r = periodista.post("/generar_fixture_automatico_mayores",
                             data={"csrf_token": token_de(periodista)}, headers=AJAX)
         assert r.status_code in (302, 403)
+
+
+class TestHorariosFixture:
+    """Edición de fecha y hora de partidos ya creados (Fixture > Fechas y horarios)."""
+
+    def _crear(self, app, admin, liga):
+        a, b = liga
+        post(admin, "/guardar_partido_mayores", jornada="1", club_local=a, club_visitante=b)
+        with app.app_context():
+            t = Torneo.query.filter_by(activo=True).one()
+            return {p.categoria.strip().lower().capitalize(): p.id for p in Partido.query.filter_by(torneo_id=t.id)}
+
+    def _guardar(self, admin, items, jornada=1, ruta="/guardar_horarios_mayores"):
+        return admin.post(ruta, json={"jornada": jornada, "partidos": items},
+                          headers={"X-CSRFToken": token_de(admin, PAGINA)})
+
+    def test_pagina_carga_y_muestra_la_jornada_pendiente(self, app, admin, liga):
+        self._crear(app, admin, liga)
+        r = admin.get("/fixture_horarios_mayores")
+        assert r.status_code == 200 and b"Jornada 1" in r.data
+        assert admin.get("/fixture_horarios_inferiores").status_code == 200
+
+    def test_guarda_fecha_y_hora_por_categoria(self, app, admin, liga):
+        ids = self._crear(app, admin, liga)
+        r = self._guardar(admin, [
+            {"id": ids["Reserva"], "fecha": "2030-05-04", "hora": "14:00"},
+            {"id": ids["Primera"], "fecha": "2030-05-05", "hora": "16:00"},
+        ])
+        assert r.status_code == 200 and r.get_json()["guardados"] == 2
+        with app.app_context():
+            res, pri = db.session.get(Partido, ids["Reserva"]), db.session.get(Partido, ids["Primera"])
+            assert str(res.fecha_partido) == "2030-05-04" and str(res.hora_partido) == "14:00:00"
+            assert str(pri.fecha_partido) == "2030-05-05" and str(pri.hora_partido) == "16:00:00"
+
+    def test_vacio_vuelve_a_null(self, app, admin, liga):
+        ids = self._crear(app, admin, liga)
+        self._guardar(admin, [{"id": ids["Primera"], "fecha": "2030-05-04", "hora": "16:00"}])
+        self._guardar(admin, [{"id": ids["Primera"], "fecha": "", "hora": ""}])
+        with app.app_context():
+            p = db.session.get(Partido, ids["Primera"])
+            assert p.fecha_partido is None and p.hora_partido is None
+
+    def test_partido_jugado_no_se_modifica(self, app, admin, liga):
+        ids = self._crear(app, admin, liga)
+        with app.app_context():
+            db.session.get(Partido, ids["Primera"]).jugado = True
+            db.session.commit()
+        r = self._guardar(admin, [{"id": ids["Primera"], "fecha": "2030-05-04", "hora": "16:00"}])
+        assert r.status_code == 400
+
+    def test_no_toca_el_torneo_inactivo(self, app, admin, liga):
+        self._crear(app, admin, liga)
+        with app.app_context():
+            vuelta = Partido.query.join(Torneo).filter(Torneo.activo.is_(False)).first().id
+        r = self._guardar(admin, [{"id": vuelta, "fecha": "2030-05-04", "hora": "16:00"}])
+        assert r.status_code == 400
+
+    @pytest.mark.parametrize("fecha,hora", [("04/05/2030", ""), ("2030-13-40", ""), ("", "25:99"), ("", "tarde")])
+    def test_datos_invalidos(self, app, admin, liga, fecha, hora):
+        ids = self._crear(app, admin, liga)
+        r = self._guardar(admin, [{"id": ids["Primera"], "fecha": fecha, "hora": hora}])
+        assert r.status_code == 400
+
+    def test_periodista_no_entra(self, periodista):
+        assert periodista.get("/fixture_horarios_mayores").status_code in (302, 401, 403)
