@@ -134,7 +134,7 @@ def _datos_portada():
     proximo = None
 
     for cat in LIGA.categorias:
-        jornada, partidos = None, []
+        jornada, partidos, fase_label = None, [], None
         if torneo:
             regular = (
                 Partido.query
@@ -145,19 +145,43 @@ def _datos_portada():
                     or_(Partido.fase_id == None, ~Fase.nombre.in_(FORMATO.FASES_PLAYOFF)),
                 )
             )
-            jornada = regular.filter(Partido.jugado == True).with_entities(func.max(Partido.jornada)).scalar()
-            if jornada is None:
-                jornada = regular.with_entities(func.min(Partido.jornada)).scalar()
-            if jornada is not None:
+            # Playoffs: si ya se jugó algún partido de playoff, el hero muestra la fase más avanzada
+            # con resultados (los playoffs vienen después de la fase regular).
+            ultimo = (
+                Partido.query.join(Partido.fase)
+                .filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
+                        Partido.jugado == True, Fase.nombre.in_(FORMATO.FASES_PLAYOFF))
+                .order_by(Fase.orden.desc(), Partido.fecha_partido.desc(), Partido.id.desc())
+                .first()
+            )
+            opciones = (joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
+            if ultimo is not None:
+                fase_label = ultimo.fase.nombre
                 partidos = (
-                    regular.filter(Partido.jornada == jornada)
-                    .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
+                    Partido.query
+                    .filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
+                            Partido.fase_id == ultimo.fase_id)
+                    .options(*opciones)
                     .order_by(Partido.fecha_partido, Partido.hora_partido, Partido.id)
                     .all()
                 )
+                jornada = fase_label
+            else:
+                jornada = regular.filter(Partido.jugado == True).with_entities(func.max(Partido.jornada)).scalar()
+                if jornada is None:
+                    jornada = regular.with_entities(func.min(Partido.jornada)).scalar()
+                if jornada is not None:
+                    partidos = (
+                        regular.filter(Partido.jornada == jornada)
+                        .options(*opciones)
+                        .order_by(Partido.fecha_partido, Partido.hora_partido, Partido.id)
+                        .all()
+                    )
+                    fase_label = f"Fecha {jornada}"
 
             pendiente = (
-                regular.filter(Partido.jugado == False, Partido.fecha_partido >= hoy)
+                Partido.query.filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
+                                     Partido.jugado == False, Partido.fecha_partido >= hoy)
                 .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
                 .order_by(Partido.fecha_partido, Partido.hora_partido)
                 .first()
@@ -175,6 +199,7 @@ def _datos_portada():
         categorias.append({
             "categoria": cat,
             "jornada": jornada,
+            "fecha_label": fase_label,
             "partidos": partidos,
             "tabla": recalcular_tabla_posiciones(cat.slug),
             "goleadores": goleadores,

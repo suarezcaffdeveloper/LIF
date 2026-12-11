@@ -8,7 +8,7 @@
 
 {# Resultados jugados de todas las categorías (para la cinta y, si no hay próximo partido, para el marcador). #}
 {% set jugados = [] %}
-{% for c in cats %}{% for p in c.partidos if p.jugado %}{% if jugados.append({'p': p, 'cat': c.categoria, 'jornada': c.jornada}) %}{% endif %}{% endfor %}{% endfor %}
+{% for c in cats %}{% for p in c.partidos if p.jugado %}{% if jugados.append({'p': p, 'cat': c.categoria, 'jornada': c.fecha_label}) %}{% endif %}{% endfor %}{% endfor %}
 
 {# ═════════ Marcador ═════════ #}
 <section class="hero">
@@ -23,7 +23,7 @@
     <div class="marcador" id="marcador">
       {% if proximo %}
       {% set cp = liga.categoria(proximo.categoria.strip().lower()) %}
-      <div class="mc-head"><span class="live"><i></i>Próximo partido{% if cp %} · {{ cp.etiqueta }}{% endif %} · Fecha {{ proximo.jornada }}</span><span>{{ fecha_corta(proximo.fecha_partido) }} · {{ hora(proximo.hora_partido) }}{% if proximo.hora_partido %} hs{% endif %}</span></div>
+      <div class="mc-head"><span class="live"><i></i>Próximo partido{% if cp %} · {{ cp.etiqueta }}{% endif %} · {{ proximo.fase.nombre if proximo.fase and proximo.fase.nombre in ('Cuartos','Semifinal','Final','Finalísima') else 'Fecha ' ~ proximo.jornada }}</span><span>{{ fecha_corta(proximo.fecha_partido) }} · {{ hora(proximo.hora_partido) }}{% if proximo.hora_partido %} hs{% endif %}</span></div>
       <div class="mc-body">
         <div class="equipo">{{ escudo(proximo.equipo_local.club) }}<span>{{ proximo.equipo_local.club.nombre }}</span></div>
         <div class="centro">
@@ -38,7 +38,7 @@
       </div>
       {% elif jugados %}
       {% set u = jugados[0] %}
-      <div class="mc-head"><span class="live">Último resultado · {{ u.cat.etiqueta }} · Fecha {{ u.jornada }}</span><span>{{ fecha_corta(u.p.fecha_partido) }}</span></div>
+      <div class="mc-head"><span class="live">Último resultado · {{ u.cat.etiqueta }} · {{ u.jornada }}</span><span>{{ fecha_corta(u.p.fecha_partido) }}</span></div>
       <div class="mc-body">
         <div class="equipo">{{ escudo(u.p.equipo_local.club) }}<span>{{ u.p.equipo_local.club.nombre }}</span></div>
         <div class="centro"><div class="resultado">{{ u.p.goles_local }}-{{ u.p.goles_visitante }}</div></div>
@@ -64,10 +64,10 @@
 <section class="sec" id="fecha">
   <div class="wrap">
     <div class="sec-head">
-      <div><h2>Resultados de la última fecha</h2>{% if cats and cats[0].jornada %}<p>Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span> · Resultados y próximos partidos de cada categoría</p>{% endif %}</div>
+      <div><h2>Resultados de la última fecha</h2>{% if cats and cats[0].jornada %}<p><span data-fecha-actual>{{ cats[0].fecha_label }}</span> · Resultados y próximos partidos de cada categoría</p>{% endif %}</div>
       {% if cats %}
       <div class="tabs" data-group="fecha" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -83,7 +83,7 @@
           <div class="lado der">{{ escudo(p.equipo_visitante.club) }}<span>{{ p.equipo_visitante.club.nombre }}</span></div>
         </article>
         {% endfor %}
-        <div class="mas-fila">Fecha {{ c.jornada }} · {{ c.categoria.etiqueta_larga }} · <a href="{{ url_for('views.fixture', bloque=c.categoria.bloque, categoria=c.categoria.parametro_url) }}">Ver el fixture completo</a></div>
+        <div class="mas-fila">{{ c.fecha_label }} · {{ c.categoria.etiqueta_larga }} · <a href="{{ url_for('views.fixture', bloque=c.categoria.bloque, categoria=c.categoria.parametro_url) }}">Ver el fixture completo</a></div>
       </div>
       {% else %}
       <div class="vacio">Todavía no hay partidos cargados en {{ c.categoria.etiqueta_larga }}.</div>

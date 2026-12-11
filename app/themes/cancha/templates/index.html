@@ -41,7 +41,7 @@
               <div class="sc">{{ (p.goles_local ~ '–' ~ p.goles_visitante) if p.jugado else hora(p.hora_partido) }}</div>
               <div class="t">{{ escudo(p.equipo_visitante.club) }}{{ p.equipo_visitante.club.nombre }}</div>
             </div>
-            <div class="card-f"><span>{{ fecha_corta(p.fecha_partido) }}</span><span>Fecha {{ c.jornada }}</span></div>
+            <div class="card-f"><span>{{ fecha_corta(p.fecha_partido) }}</span><span>{{ c.fecha_label }}</span></div>
           </article>
           {% endfor %}
         </div>
@@ -71,10 +71,10 @@
 <section class="s" id="resultados" data-dock="resultados">
   <div class="wrap">
     <div class="s-title">
-      <h2>Resultados de la <em>última fecha</em>{% if cats and cats[0].jornada %} <span class="fecha-act">Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span></span>{% endif %}</h2>
+      <h2>Resultados de la <em>última fecha</em>{% if cats and cats[0].jornada %} <span class="fecha-act"><span data-fecha-actual>{{ cats[0].fecha_label }}</span></span>{% endif %}</h2>
       {% if cats %}
       <div class="seg" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -83,7 +83,7 @@
         {% for c in cats %}
         <div class="pane" data-group="fixture" data-key="{{ c.categoria.slug }}">
           {% if c.partidos %}
-          <p class="s-sub" style="margin:0 0 14px">Fecha {{ c.jornada }} · {{ c.categoria.etiqueta_larga }}</p>
+          <p class="s-sub" style="margin:0 0 14px">{{ c.fecha_label }} · {{ c.categoria.etiqueta_larga }}</p>
           <div class="rows">
             {% for p in c.partidos %}
             <article class="row">
@@ -114,7 +114,7 @@
         {% if p %}
         {% set cp = liga.categoria(p.categoria.strip().lower()) %}
         <small>Próximo partido{% if cp %} · {{ cp.etiqueta }}{% endif %}</small>
-        <h3>Fecha {{ p.jornada }}</h3>
+        <h3>{{ p.fase.nombre if p.fase and p.fase.nombre in ('Cuartos','Semifinal','Final','Finalísima') else 'Fecha ' ~ p.jornada }}</h3>
         <div class="vs">
           <div class="t">{{ escudo(p.equipo_local.club) }}{{ p.equipo_local.club.nombre }}</div><em>VS</em>
           <div class="t">{{ escudo(p.equipo_visitante.club) }}{{ p.equipo_visitante.club.nombre }}</div>

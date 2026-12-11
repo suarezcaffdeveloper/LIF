@@ -41,7 +41,7 @@
         {% set gl = m.goles_local > m.goles_visitante %}
         {% set gv = m.goles_visitante > m.goles_local %}
         <article class="rcard" data-i="{{ loop.index0 }}">
-          <header><span>{{ c.categoria.etiqueta }}</span><span>Fecha {{ c.jornada }} · Final</span></header>
+          <header><span>{{ c.categoria.etiqueta }}</span><span>{{ c.fecha_label }} · Final</span></header>
           <div class="rc-row {{ 'w' if gl }}">{{ escudo(m.equipo_local.club) }}<b>{{ m.equipo_local.club.nombre }}</b><i>{{ m.goles_local }}</i></div>
           <div class="rc-row {{ 'w' if gv }}">{{ escudo(m.equipo_visitante.club) }}<b>{{ m.equipo_visitante.club.nombre }}</b><i>{{ m.goles_visitante }}</i></div>
         </article>
@@ -147,11 +147,11 @@
     <header class="s-head rv">
       <div>
         <span class="eyebrow">Resultados de la última fecha</span>
-        <h2>{% if cats and cats[0].jornada %}Fecha <em data-fecha-actual>{{ cats[0].jornada }}</em>{% else %}La fecha{% endif %}</h2>
+        <h2>{% if cats and cats[0].jornada %}<em data-fecha-actual>{{ cats[0].fecha_label }}</em>{% else %}La fecha{% endif %}</h2>
       </div>
       {% if cats %}
       <div class="tabs" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </header>

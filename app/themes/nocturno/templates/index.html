@@ -50,11 +50,11 @@
     <header class="s-head rv">
       <div>
         <h2>Resultados de la <em>última fecha</em></h2>
-        {% if cats and cats[0].jornada %}<p class="s-sub">Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span></p>{% endif %}
+        {% if cats and cats[0].jornada %}<p class="s-sub"><span data-fecha-actual>{{ cats[0].fecha_label }}</span></p>{% endif %}
       </div>
       {% if cats %}
       <div class="tabs" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </header>

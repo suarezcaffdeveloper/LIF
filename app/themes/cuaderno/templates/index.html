@@ -8,7 +8,7 @@
 
 {# Resultados jugados de todas las categorías (para la tira y, si no hay próximo partido, para la pizarra). #}
 {% set jugados = [] %}
-{% for c in cats %}{% for p in c.partidos if p.jugado %}{% if jugados.append({'p': p, 'cat': c.categoria, 'jornada': c.jornada}) %}{% endif %}{% endfor %}{% endfor %}
+{% for c in cats %}{% for p in c.partidos if p.jugado %}{% if jugados.append({'p': p, 'cat': c.categoria, 'jornada': c.fecha_label}) %}{% endif %}{% endfor %}{% endfor %}
 {% set partido = proximo if proximo else (jugados[0].p if jugados else none) %}
 
 {# ═════════ Pizarra ═════════ #}
@@ -81,10 +81,10 @@
 <section class="sec" id="fecha">
   <div class="wrap">
     <div class="sec-cab">
-      <div><h2>Resultados de la última fecha</h2><p class="meta">{% if cats and cats[0].jornada %}Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span> · {% endif %}Resultados y próximos partidos de cada categoría</p></div>
+      <div><h2>Resultados de la última fecha</h2><p class="meta">{% if cats and cats[0].jornada %}<span data-fecha-actual>{{ cats[0].fecha_label }}</span> · {% endif %}Resultados y próximos partidos de cada categoría</p></div>
       {% if cats %}
       <div class="pest" data-group="fecha" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -100,7 +100,7 @@
           <div class="lado der {{ 'gana' if p.jugado and p.goles_visitante > p.goles_local }}">{{ escudo(p.equipo_visitante.club) }}<span class="n">{{ p.equipo_visitante.club.nombre }}</span></div>
         </article>
         {% endfor %}
-        <div class="mas">Fecha {{ c.jornada }} · {{ c.categoria.etiqueta_larga }} · <a href="{{ url_for('views.fixture', bloque=c.categoria.bloque, categoria=c.categoria.parametro_url) }}">&nbsp;ver el fixture completo</a></div>
+        <div class="mas">{{ c.fecha_label }} · {{ c.categoria.etiqueta_larga }} · <a href="{{ url_for('views.fixture', bloque=c.categoria.bloque, categoria=c.categoria.parametro_url) }}">&nbsp;ver el fixture completo</a></div>
       </div>
       {% else %}
       <div class="vacio">Todavía no hay partidos cargados en {{ c.categoria.etiqueta_larga }}.</div>

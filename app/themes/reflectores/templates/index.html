@@ -36,7 +36,7 @@
   </svg>
 
   <div class="wrap hero-inner">
-    <span class="hero-kicker"><span class="dot-live"></span>{% if con_partidos %}Fecha {{ con_partidos[0].jornada }} · {% endif %}Temporada {{ anio }}</span>
+    <span class="hero-kicker"><span class="dot-live"></span>{% if con_partidos %}{{ con_partidos[0].fecha_label }} · {% endif %}Temporada {{ anio }}</span>
     <h1>{% for linea in liga.hero_lineas %}<span class="ln"><span>{{ linea }}</span></span>{% endfor %}</h1>
     <div class="hero-row">
       <p>{{ liga.descripcion }}</p>
@@ -76,10 +76,10 @@
 <section class="s" id="fixture">
   <div class="wrap">
     <div class="s-head">
-      <h2>Resultados de la última fecha<small>{% if cats and cats[0].jornada %}Fecha <span data-fecha-actual>{{ cats[0].jornada }}</span> · {% endif %}Arrastrá, deslizá o usá las flechas para recorrer todos los cruces.</small></h2>
+      <h2>Resultados de la última fecha<small>{% if cats and cats[0].jornada %}<span data-fecha-actual>{{ cats[0].fecha_label }}</span> · {% endif %}Arrastrá, deslizá o usá las flechas para recorrer todos los cruces.</small></h2>
       {% if cats %}
       <div class="tabs" data-group="fixture" role="tablist">
-        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.jornada or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
+        {% for c in cats %}<button type="button" role="tab" data-key="{{ c.categoria.slug }}" data-jornada="{{ c.fecha_label or '' }}" aria-selected="{{ 'true' if loop.first else 'false' }}">{{ c.categoria.etiqueta }}</button>{% endfor %}
       </div>
       {% endif %}
     </div>
@@ -94,7 +94,7 @@
           {% set gana_l = p.jugado and p.goles_local > p.goles_visitante %}
           {% set gana_v = p.jugado and p.goles_visitante > p.goles_local %}
           <article class="match" data-jugado="{{ 1 if p.jugado else 0 }}">
-            <div class="match-top"><span>{{ c.categoria.etiqueta }} · Fecha {{ c.jornada }}</span><span class="st {{ 'fin' if p.jugado }}">{{ 'Finalizado' if p.jugado else 'Próximo' }}</span></div>
+            <div class="match-top"><span>{{ c.categoria.etiqueta }} · {{ c.fecha_label }}</span><span class="st {{ 'fin' if p.jugado }}">{{ 'Finalizado' if p.jugado else 'Próximo' }}</span></div>
             <div class="tm {{ 'win' if gana_l }}">{{ escudo(p.equipo_local.club) }}<span class="n">{{ p.equipo_local.club.nombre }}</span><span class="g {{ '' if p.jugado else 'vs' }}">{{ p.goles_local if p.jugado else 'vs' }}</span></div>
             <div class="tm {{ 'win' if gana_v }}">{{ escudo(p.equipo_visitante.club) }}<span class="n">{{ p.equipo_visitante.club.nombre }}</span><span class="g {{ '' if p.jugado else 'vs' }}">{{ p.goles_visitante if p.jugado else '' }}</span></div>
             <div class="match-foot"><span>{{ fecha_corta(p.fecha_partido) }}</span><span>{{ hora(p.hora_partido) }}{% if p.hora_partido %} hs{% endif %}</span></div>
