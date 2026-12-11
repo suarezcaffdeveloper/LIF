@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+
+{% block title %}Noticias | {{ liga.nombre_corto }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+/* ───── Noticias (tema LIF) ───── */
+.nt-hero{background:var(--negro);color:var(--crema);padding:112px 0 44px}
+.nt-hero .eyebrow{color:var(--azul-claro)}
+.nt-hero h1{font-weight:700;font-size:clamp(40px,7vw,72px)}
+.nt-hero h1 em{font-style:normal;color:var(--azul-claro)}
+.nt-hero p{margin:14px 0 0;max-width:560px;color:rgba(244,239,230,.65)}
+
+.nt-main{background:var(--crema);padding:40px 0 96px}
+.nt-grid{display:grid;gap:22px}
+@media(min-width:640px){.nt-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:1000px){.nt-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+
+.nt-card{display:flex;flex-direction:column;background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35);transition:transform .25s,box-shadow .25s,border-color .25s}
+.nt-card:hover{transform:translateY(-4px);border-color:var(--azul);box-shadow:0 24px 44px -24px rgba(14,16,19,.45)}
+.nt-ph{aspect-ratio:16/10;background:var(--negro);display:grid;place-items:center;overflow:hidden}
+.nt-ph img{width:100%;height:100%;object-fit:cover;transition:transform .5s}
+.nt-card:hover .nt-ph img{transform:scale(1.05)}
+.nt-ph img.nt-crest{width:34%;height:auto;object-fit:contain;opacity:.9}
+.nt-body{display:flex;flex-direction:column;gap:10px;flex:1;padding:20px}
+.nt-tag{align-self:flex-start;padding:3px 12px;border-radius:999px;background:var(--azul-tenue);color:var(--azul);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:12px;letter-spacing:.16em;text-transform:uppercase}
+.nt-body h2{font-size:25px;font-weight:700;line-height:1.08;letter-spacing:.02em;text-transform:none}
+.nt-body p{margin:0;font-size:15px;color:var(--tinta-dim);line-height:1.5;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.nt-foot{margin-top:auto;padding-top:14px;border-top:1px solid var(--linea);display:flex;align-items:center;justify-content:space-between;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:14px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta-dim)}
+.nt-foot b{color:var(--azul);font-weight:700}
+.nt-vacio{padding:56px 20px;text-align:center;color:var(--tinta-dim);background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px}
+@media(max-width:600px){.nt-hero{padding-top:96px}}
+</style>
+{% endblock %}
+
+{% block content %}
+<section class="nt-hero">
+  <div class="wrap">
+    <span class="eyebrow">Prensa</span>
+    <h1>Todas las <em>noticias</em></h1>
+    <p>Lo último de la liga: crónicas, resultados y novedades de los clubes.</p>
+  </div>
+</section>
+
+<section class="nt-main">
+  <div class="wrap">
+    {% if noticias %}
+    <div class="nt-grid">
+      {% for n in noticias %}
+      <a class="nt-card" href="{{ url_for('views.noticia_detalle', noticia_id=n.id_noticia) }}">
+        <div class="nt-ph">{% if n.imagen_url %}<img src="{{ n.imagen_url | cdn(700) }}" alt="" loading="lazy">{% else %}<img class="nt-crest" src="{{ url_for('static', filename=liga.logo) }}" alt="">{% endif %}</div>
+        <div class="nt-body">
+          <span class="nt-tag">{{ n.categoria or 'Noticias' }}</span>
+          <h2>{{ n.titulo }}</h2>
+          <p>{{ n.contenido | striptags | truncate(160) }}</p>
+          <div class="nt-foot"><span>{{ n.fecha_publicacion.strftime('%d/%m/%Y') }}</span><b>Leer más →</b></div>
+        </div>
+      </a>
+      {% endfor %}
+    </div>
+    {% else %}
+    <div class="nt-vacio">Todavía no hay noticias publicadas.</div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

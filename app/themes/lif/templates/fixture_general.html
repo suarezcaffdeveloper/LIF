@@ -1,0 +1,167 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo, fecha_corta, hora with context %}
+
+{% block title %}{{ titulo }} | {{ liga.nombre_corto }}{% endblock %}
+
+{% macro lado(partido, equipo, goles) -%}
+<div class="fx-eq">
+  {{ escudo(equipo.club) }}
+  <b>{{ equipo.club.nombre }}</b>
+  {% if goles %}<small>{% for g in goles %}{{ g.nombre }} ({{ g.goles }}){% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}
+</div>
+{%- endmacro %}
+
+{% macro tarjeta(partido) -%}
+{% set jugado = mostrar_resultados and partido.jugado %}
+<article class="fx-p{{ ' jugado' if jugado }}">
+  {{ lado(partido, partido.equipo_local, partido.goleadores_local) }}
+  <div class="fx-mid">
+    {% if jugado %}
+      <span class="fx-sc">{{ partido.goles_local }}<i>–</i>{{ partido.goles_visitante }}</span>
+      {% if partido.definido_por_penales %}<small>({{ partido.penales_local }}-{{ partido.penales_visitante }}) pen.</small>{% endif %}
+    {% else %}
+      <span class="fx-vs">VS</span>
+      <small>{{ fecha_corta(partido.fecha_partido) }}{% if partido.hora_partido %} · {{ hora(partido.hora_partido) }}{% endif %}</small>
+    {% endif %}
+  </div>
+  {{ lado(partido, partido.equipo_visitante, partido.goleadores_visitante) }}
+</article>
+{%- endmacro %}
+
+{% block extra_styles %}
+<style>
+/* ───── Fixture (tema LIF) ───── */
+.fx-hero{background:var(--negro);color:var(--crema);padding:112px 0 0}
+.fx-hero .eyebrow{color:var(--azul-claro)}
+.fx-hero h1{font-weight:700;font-size:clamp(40px,7vw,72px)}
+.fx-hero h1 em{font-style:normal;color:var(--azul-claro)}
+.fx-cats{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:32px}
+.fx-cats::-webkit-scrollbar{display:none}
+.fx-cats a{flex:none;padding:14px 20px;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,239,230,.6);border-bottom:3px solid transparent;transition:color .2s,border-color .2s}
+.fx-cats a:hover{color:#fff}
+.fx-cats a[aria-current="page"]{color:#fff;border-bottom-color:var(--azul-claro)}
+
+.fx-main{background:var(--crema);padding:32px 0 96px}
+
+/* Selector de jornadas: fichas con scroll horizontal (sirve igual en celular y escritorio) */
+.fx-jor{display:flex;gap:8px;overflow-x:auto;scrollbar-width:thin;padding:2px 2px 14px;margin-bottom:6px}
+.fx-jor button{flex:none;min-height:42px;padding:0 18px;border-radius:999px;border:1.5px solid var(--linea-fuerte);background:var(--papel);font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:15px;letter-spacing:.1em;text-transform:uppercase;color:var(--tinta);white-space:nowrap;transition:background .2s,color .2s,border-color .2s}
+.fx-jor button:hover{border-color:var(--negro)}
+.fx-jor button.on{background:var(--negro);border-color:var(--negro);color:var(--crema)}
+
+.fx-card{display:none;background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
+.fx-card.on{display:block;animation:fxin .3s ease}
+@keyframes fxin{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.fx-card.on{animation:none}}
+.fx-card-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:var(--negro);color:var(--crema)}
+.fx-card-h h2{font-size:21px;font-weight:700;letter-spacing:.1em;color:var(--crema);text-align:center}
+.fx-arr{width:40px;height:40px;border-radius:50%;border:1px solid var(--linea-osc);color:var(--crema);display:grid;place-items:center;flex:none;transition:background .2s,border-color .2s}
+.fx-arr:hover:not(:disabled){background:var(--azul);border-color:var(--azul)}
+.fx-arr:disabled{opacity:.3;cursor:default}
+.fx-arr svg{width:16px;height:16px}
+
+.fx-grid{display:grid;gap:14px;padding:18px}
+@media(min-width:900px){.fx-grid{grid-template-columns:repeat(2,minmax(0,1fr));padding:22px}}
+.fx-ronda{grid-column:1/-1;display:flex;align-items:center;gap:12px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:14px;letter-spacing:.22em;text-transform:uppercase;color:var(--azul)}
+.fx-ronda::after{content:"";flex:1;height:1px;background:var(--linea-fuerte)}
+
+.fx-p{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:8px;align-items:start;padding:18px 12px;background:#fff;border:1px solid var(--linea-fuerte);border-radius:12px;border-left:4px solid var(--linea-fuerte);transition:border-color .2s,transform .2s,box-shadow .2s}
+.fx-p:hover{transform:translateY(-2px);box-shadow:0 14px 28px -20px rgba(14,16,19,.5)}
+.fx-p.jugado{border-left-color:var(--azul)}
+.fx-eq{display:flex;flex-direction:column;align-items:center;gap:7px;text-align:center;min-width:0}
+.fx-eq .crest{width:52px;height:52px;padding:4px;background:#fff;border:1px solid var(--linea);border-radius:50%}
+.fx-eq b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:17px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;overflow-wrap:anywhere}
+.fx-eq small{font-size:12px;line-height:1.35;color:var(--azul)}
+.fx-mid{display:flex;flex-direction:column;align-items:center;gap:6px;min-width:82px;padding-top:10px;text-align:center}
+.fx-mid small{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--tinta-dim);line-height:1.25}
+.fx-sc{display:inline-flex;align-items:center;gap:6px;padding:4px 14px;border-radius:10px;background:var(--negro);color:var(--crema);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;line-height:1.1;font-variant-numeric:tabular-nums}
+.fx-sc i{font-style:normal;color:var(--azul-claro)}
+.fx-vs{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:13px;letter-spacing:.16em;color:var(--azul);padding:3px 12px;border:1px solid var(--azul);border-radius:999px}
+.fx-vacio{padding:48px 20px;text-align:center;color:var(--tinta-dim);background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px}
+@media(max-width:600px){.fx-hero{padding-top:96px}.fx-eq .crest{width:44px;height:44px}.fx-eq b{font-size:15px}.fx-mid{min-width:70px}}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set cat_actual = (request.view_args.get('categoria') or '')|lower %}
+<section class="fx-hero">
+  <div class="wrap">
+    <span class="eyebrow">Temporada {{ anio }}</span>
+    <h1>{{ titulo }}</h1>
+    <nav class="fx-cats" aria-label="Categorías">
+      {% for c in liga.categorias %}
+      <a href="{{ url_for('views.fixture', bloque=c.bloque, categoria=c.parametro_url) }}"{% if c.parametro_url|lower == cat_actual or c.slug == cat_actual %} aria-current="page"{% endif %}>{{ c.etiqueta }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
+
+<section class="fx-main">
+  <div class="wrap">
+  {% if fechas_partidos %}
+    <div class="fx-jor" role="tablist" aria-label="Jornadas">
+      {% for jornada in fechas_partidos %}
+      <button type="button" role="tab" data-i="{{ loop.index0 }}">{{ jornada }}</button>
+      {% endfor %}
+    </div>
+
+    {% for jornada, partidos in fechas_partidos.items() %}
+    <div class="fx-card" data-i="{{ loop.index0 }}">
+      <div class="fx-card-h">
+        <button type="button" class="fx-arr" data-dir="-1" aria-label="Jornada anterior"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M10 3L5 8l5 5"/></svg></button>
+        <h2>{{ jornada }}</h2>
+        <button type="button" class="fx-arr" data-dir="1" aria-label="Jornada siguiente"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 3l5 5-5 5"/></svg></button>
+      </div>
+      <div class="fx-grid">
+        {% if partidos and partidos[0].es_ida_vuelta %}
+          {% for etiqueta, n in [('Ida', 1), ('Vuelta', 2)] %}
+            {% set ronda = partidos | selectattr("jornada", "equalto", n) | list %}
+            {% if ronda %}
+            <div class="fx-ronda">{{ etiqueta }}</div>
+            {% for partido in ronda %}{{ tarjeta(partido) }}{% endfor %}
+            {% endif %}
+          {% endfor %}
+        {% else %}
+          {% for partido in partidos %}{{ tarjeta(partido) }}{% endfor %}
+        {% endif %}
+      </div>
+    </div>
+    {% endfor %}
+  {% else %}
+    <div class="fx-vacio">Todavía no hay partidos cargados para esta categoría.</div>
+  {% endif %}
+  </div>
+</section>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  var cards = [].slice.call(document.querySelectorAll('.fx-card'));
+  var tabs = [].slice.call(document.querySelectorAll('.fx-jor button'));
+  if (!cards.length) return;
+  var actual = 0;
+  function mostrar(i, centrar) {
+    i = Math.max(0, Math.min(cards.length - 1, i));
+    cards.forEach(function (c, k) {
+      c.classList.toggle('on', k === i);
+      [].forEach.call(c.querySelectorAll('.fx-arr'), function (b) {
+        b.disabled = (b.dataset.dir === '-1' && i === 0) || (b.dataset.dir === '1' && i === cards.length - 1);
+      });
+    });
+    tabs.forEach(function (t, k) { t.classList.toggle('on', k === i); t.setAttribute('aria-selected', k === i); });
+    if (centrar !== false && tabs[i] && tabs[i].scrollIntoView) tabs[i].scrollIntoView({ block: 'nearest', inline: 'center' });
+    actual = i;
+  }
+  tabs.forEach(function (t, k) { t.addEventListener('click', function () { mostrar(k); }); });
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest('.fx-arr');
+    if (b && !b.disabled) mostrar(actual + parseInt(b.dataset.dir, 10));
+  });
+  // Arranca en la última jornada con resultados
+  var ultima = 0;
+  cards.forEach(function (c, k) { if (c.querySelector('.fx-p.jugado')) ultima = k; });
+  mostrar(ultima, false);
+})();
+</script>
+{% endblock %}

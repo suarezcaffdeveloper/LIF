@@ -1,0 +1,134 @@
+{% extends "base.html" %}
+
+{% block title %}Goleadores · {{ categoria|capitalize }} | {{ liga.nombre_corto }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+/* ───── Goleadores y tarjetas (tema LIF) ───── */
+.gl-hero{background:var(--negro);color:var(--crema);padding:112px 0 0}
+.gl-hero .eyebrow{color:var(--azul-claro)}
+.gl-hero h1{font-weight:700;font-size:clamp(40px,7vw,72px)}
+.gl-hero h1 em{font-style:normal;color:var(--azul-claro)}
+.gl-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:32px}
+.gl-tabs::-webkit-scrollbar{display:none}
+.gl-tabs a{flex:none;padding:14px 20px;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,239,230,.6);border-bottom:3px solid transparent;transition:color .2s,border-color .2s}
+.gl-tabs a:hover{color:#fff}
+.gl-tabs a[aria-current="page"]{color:#fff;border-bottom-color:var(--azul-claro)}
+
+.gl-main{background:var(--crema);padding:36px 0 96px}
+.gl-grid{display:grid;gap:24px;align-items:start}
+@media(min-width:1000px){.gl-grid{grid-template-columns:minmax(0,1fr) 380px}}
+
+.gl-card{background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
+.gl-card-h{display:flex;align-items:center;gap:10px;padding:14px 20px;background:var(--negro);color:var(--crema)}
+.gl-card-h::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--azul-claro);flex:none}
+.gl-card-h.am::before{background:#e6b422}
+.gl-card-h.ro::before{background:#c24a4a}
+.gl-card-h h2{font-size:19px;font-weight:700;letter-spacing:.1em;color:var(--crema)}
+.gl-side{display:flex;flex-direction:column;gap:24px}
+
+/* Listas de jugadores */
+.gl-list{list-style:none;margin:0;padding:0;font-family:'Barlow Condensed',sans-serif}
+.gl-head,.gl-li{display:grid;grid-template-columns:34px minmax(0,1fr) auto;gap:12px;align-items:center;padding:0 20px}
+.gl-head{padding-top:10px;padding-bottom:10px;background:var(--crema-2);border-bottom:1px solid var(--linea-fuerte);font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--tinta-dim)}
+.gl-head span:last-child{text-align:right}
+.gl-li{padding-top:12px;padding-bottom:12px;border-bottom:1px solid var(--linea);transition:background .18s}
+.gl-li:nth-child(even){background:rgba(14,16,19,.025)}
+.gl-li:last-child{border-bottom:0}
+.gl-li:hover{background:var(--azul-tenue)}
+.gl-n{font-weight:700;font-size:20px;color:var(--tinta-faint);text-align:right}
+.gl-who b{display:block;font-weight:700;font-size:20px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gl-who small{font-family:'Barlow',sans-serif;font-size:13px;color:var(--tinta-dim)}
+.gl-num{min-width:44px;padding:3px 10px;border-radius:8px;background:var(--negro);color:var(--crema);font-weight:700;font-size:21px;text-align:center}
+.gl-num.am{background:#f1c40f;color:#15181C}
+.gl-num.ro{background:var(--rojo);color:#fff}
+.gl-li.top .gl-n{color:var(--azul)}
+.gl-li.top .gl-num{background:var(--azul);color:#fff}
+.gl-li.top:nth-child(2){box-shadow:inset 4px 0 0 var(--azul)}
+.gl-scroll{max-height:420px;overflow-y:auto;scrollbar-width:thin}
+.gl-vacio{padding:32px 20px;text-align:center;color:var(--tinta-dim);font-size:15px}
+
+/* Tarjetas de resumen */
+.gl-strip{display:grid;gap:16px;margin-top:24px}
+@media(min-width:760px){.gl-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
+.gl-st{display:flex;gap:16px;align-items:center;padding:20px;background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
+.gl-ico{width:52px;height:52px;flex:none;border-radius:12px;background:var(--negro);display:grid;place-items:center;font-size:24px;line-height:1}
+.gl-ico i{display:block;width:22px;height:30px;border-radius:3px;transform:rotate(8deg)}
+.gl-ico i.am{background:#f1c40f}.gl-ico i.ro{background:#d94b4b}
+.gl-st small{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--azul)}
+.gl-st b{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:23px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;margin:2px 0}
+.gl-st span{font-size:14px;color:var(--tinta-dim)}
+.gl-st em{font-style:normal;font-family:'Barlow Condensed',sans-serif;font-weight:700;color:var(--tinta)}
+@media(max-width:600px){.gl-hero{padding-top:96px}}
+</style>
+{% endblock %}
+
+{% macro lista(filas, clase='') -%}
+{% if filas %}
+<ol class="gl-list">
+  <li class="gl-head"><span></span><span>Jugador</span><span>{{ 'Goles' if not clase else 'Tarj.' }}</span></li>
+  {% for carnet, nombre, apellido, club_nombre, total in filas %}
+  <li class="gl-li{{ ' top' if not clase and loop.index <= 3 }}">
+    <span class="gl-n">{{ loop.index }}</span>
+    <span class="gl-who"><b>{{ nombre }} {{ apellido }}</b><small>{{ club_nombre }}</small></span>
+    <span class="gl-num {{ clase }}">{{ total }}</span>
+  </li>
+  {% endfor %}
+</ol>
+{% else %}
+<p class="gl-vacio">Todavía no hay datos para esta categoría.</p>
+{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<section class="gl-hero">
+  <div class="wrap">
+    <span class="eyebrow">Estadísticas · Temporada {{ anio }}</span>
+    <h1>Goleadores y <em>tarjetas</em></h1>
+    <nav class="gl-tabs" aria-label="Categorías">
+      {% for c in liga.categorias %}
+      <a href="{{ url_for('views.mostrar_estadisticas', categoria=c.slug) }}"{% if c.slug == categoria|lower %} aria-current="page"{% endif %}>{{ c.etiqueta }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
+
+<section class="gl-main">
+  <div class="wrap">
+    <div class="gl-grid">
+
+      <div class="gl-card">
+        <div class="gl-card-h"><h2>Goleadores</h2></div>
+        {{ lista(goles) }}
+      </div>
+
+      <div class="gl-side">
+        <div class="gl-card">
+          <div class="gl-card-h am"><h2>Tarjetas amarillas</h2></div>
+          <div class="gl-scroll">{{ lista(amarillas, 'am') }}</div>
+        </div>
+        <div class="gl-card">
+          <div class="gl-card-h ro"><h2>Tarjetas rojas</h2></div>
+          <div class="gl-scroll">{{ lista(rojas, 'ro') }}</div>
+        </div>
+      </div>
+
+    </div>
+
+    {% if stats %}
+    <div class="gl-strip">
+      {% for key, stat in stats.items() %}
+      <div class="gl-st">
+        <div class="gl-ico">{% if key == 'amarillas' %}<i class="am"></i>{% elif key == 'rojas' %}<i class="ro"></i>{% else %}{{ stat.icon }}{% endif %}</div>
+        <div>
+          <small>{{ stat.titulo }}</small>
+          <b>{{ stat.equipo or '—' }}</b>
+          <span><em>{{ stat.valor }}</em> {{ 'goles' if key == 'goles' else ('amarillas' if key == 'amarillas' else 'rojas') }} · {{ stat.descripcion|replace('(','')|replace(')','') }}</span>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

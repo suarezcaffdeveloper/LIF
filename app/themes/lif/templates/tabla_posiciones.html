@@ -1,0 +1,184 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo with context %}
+
+{% block title %}Posiciones · {{ categoria|capitalize }} | {{ liga.nombre_corto }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+/* ───── Tabla de posiciones (tema LIF) ───── */
+/* Cabecera oscura bajo el menú; el contenido va sobre crema con tarjetas de papel bien delimitadas. */
+.tp-hero{background:var(--negro);color:var(--crema);padding:112px 0 0}
+.tp-hero .eyebrow{color:var(--azul-claro)}
+.tp-hero h1{font-weight:700;font-size:clamp(40px,7vw,72px)}
+.tp-hero h1 em{font-style:normal;color:var(--azul-claro)}
+.tp-tabs{display:flex;gap:4px;overflow-x:auto;scrollbar-width:none;margin-top:32px}
+.tp-tabs::-webkit-scrollbar{display:none}
+.tp-tabs a{flex:none;padding:14px 20px;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:16px;letter-spacing:.14em;text-transform:uppercase;color:rgba(244,239,230,.6);border-bottom:3px solid transparent;transition:color .2s,border-color .2s}
+.tp-tabs a:hover{color:#fff}
+.tp-tabs a[aria-current="page"]{color:#fff;border-bottom-color:var(--azul-claro)}
+
+.tp-main{background:var(--crema);padding:36px 0 96px}
+.tp-grid{display:grid;gap:24px;align-items:start}
+@media(min-width:1000px){.tp-grid{grid-template-columns:minmax(0,1fr) 320px}}
+
+/* Tarjeta base: papel sobre crema, borde y sombra para que se note el límite */
+.tp-card{background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
+.tp-card-h{display:flex;align-items:center;gap:10px;padding:14px 20px;background:var(--negro);color:var(--crema)}
+.tp-card-h::before{content:"";width:4px;height:18px;border-radius:2px;background:var(--azul-claro);flex:none}
+.tp-card-h h2{font-size:19px;font-weight:700;letter-spacing:.1em;color:var(--crema)}
+.tp-card-h small{margin-left:auto;font-family:'Barlow Condensed',sans-serif;font-weight:500;font-size:13px;letter-spacing:.16em;text-transform:uppercase;color:rgba(244,239,230,.55)}
+
+/* Tabla */
+.tp-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch}
+.tp-t{width:100%;border-collapse:collapse;min-width:620px;font-family:'Barlow Condensed',sans-serif}
+.tp-t th{padding:11px 10px;background:var(--crema-2);border-bottom:1px solid var(--linea-fuerte);font-weight:600;font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--tinta-dim);text-align:center;white-space:nowrap}
+.tp-t th:first-child,.tp-t td:first-child{text-align:left;padding-left:20px}
+.tp-t td{padding:11px 10px;border-bottom:1px solid var(--linea);font-size:19px;color:var(--tinta);text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}
+.tp-t tbody tr:nth-child(even){background:rgba(14,16,19,.025)}
+.tp-t tbody tr:last-child td{border-bottom:0}
+.tp-t tbody tr{transition:background .18s}
+.tp-t tbody tr:hover{background:var(--azul-tenue)}
+.tp-t td.dim{color:var(--tinta-dim)}
+.tp-t td:first-child{box-shadow:inset 4px 0 0 transparent}
+.tp-t tr.q td:first-child{box-shadow:inset 4px 0 0 var(--azul)}
+.tp-t tr.out td:first-child{box-shadow:inset 4px 0 0 var(--rojo)}
+.tp-eq{display:flex;align-items:center;gap:12px;min-width:0}
+.tp-n{width:22px;flex:none;text-align:right;font-weight:700;font-size:18px;color:var(--tinta-faint)}
+.tp-t tr.q .tp-n{color:var(--azul)}
+.tp-eq .crest{width:34px;height:34px;padding:3px;background:#fff;border:1px solid var(--linea);border-radius:50%}
+.tp-eq b{font-weight:700;font-size:20px;letter-spacing:.04em;text-transform:uppercase;overflow:hidden;text-overflow:ellipsis;max-width:200px}
+.tp-pts{display:inline-block;min-width:42px;padding:3px 10px;border-radius:8px;background:var(--negro);color:var(--crema);font-weight:700;font-size:20px}
+.tp-t tr.q .tp-pts{background:var(--azul);color:#fff}
+.tp-pos{color:#2f7d4f}.tp-neg{color:var(--rojo)}
+.tp-rk{display:flex;gap:5px;justify-content:center}
+.tp-rk i{width:11px;height:11px;border-radius:50%;background:var(--tinta-faint)}
+.tp-rk i.G{background:#2f9e5a}.tp-rk i.E{background:#d3a21a}.tp-rk i.P{background:var(--rojo)}
+.tp-leg{display:flex;flex-wrap:wrap;gap:8px 22px;padding:14px 20px;background:var(--crema-2);border-top:1px solid var(--linea-fuerte);font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:13px;letter-spacing:.12em;text-transform:uppercase;color:var(--tinta-dim)}
+.tp-leg span{display:inline-flex;align-items:center;gap:8px}
+.tp-leg i{width:4px;height:16px;border-radius:2px}
+.tp-leg i.q{background:var(--azul)}.tp-leg i.out{background:var(--rojo)}
+.tp-leg i.dot{width:10px;height:10px;border-radius:50%}
+.tp-vacio{padding:48px 20px;text-align:center;color:var(--tinta-dim)}
+
+/* Panel lateral */
+.tp-side{display:flex;flex-direction:column;gap:24px}
+.tp-stat{display:flex;gap:14px;align-items:center;padding:16px 20px;border-bottom:1px solid var(--linea)}
+.tp-stat:last-child{border-bottom:0}
+.tp-stat .crest{width:44px;height:44px;padding:4px;background:#fff;border:1px solid var(--linea);border-radius:50%}
+.tp-stat small{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--azul);margin-bottom:2px}
+.tp-stat b{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:21px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1}
+.tp-stat span{font-size:14px;color:var(--tinta-dim)}
+.tp-cr{display:grid;grid-template-columns:1fr auto 1fr;gap:10px;align-items:center;padding:13px 20px;border-bottom:1px solid var(--linea);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:17px;letter-spacing:.04em;text-transform:uppercase}
+.tp-cr:last-child{border-bottom:0}
+.tp-cr span:last-child{text-align:right}
+.tp-cr span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.tp-cr em{font-style:normal;font-size:12px;letter-spacing:.14em;color:var(--azul);padding:2px 8px;border:1px solid var(--azul);border-radius:999px}
+.tp-nota{padding:16px 20px;font-size:14px;color:var(--tinta-dim)}
+
+@media(max-width:600px){
+  .tp-hero{padding-top:96px}
+  .tp-eq b{max-width:130px}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+{% set nq = clasificados or 0 %}
+<section class="tp-hero">
+  <div class="wrap">
+    <span class="eyebrow">Temporada {{ anio }}</span>
+    <h1>Tabla de <em>posiciones</em></h1>
+    <nav class="tp-tabs" aria-label="Categorías">
+      {% for c in liga.categorias %}
+      <a href="{{ url_for('views.tabla_posiciones', categoria=c.parametro_url) }}"{% if c.slug == categoria|lower %} aria-current="page"{% endif %}>{{ c.etiqueta }}</a>
+      {% endfor %}
+    </nav>
+  </div>
+</section>
+
+<section class="tp-main">
+  <div class="wrap tp-grid">
+
+    <div class="tp-card">
+      <div class="tp-card-h"><h2>Clasificación</h2><small>{{ categoria|capitalize }}</small></div>
+      {% if tabla %}
+      <div class="tp-wrap">
+        <table class="tp-t">
+          <thead>
+            <tr><th>Equipo</th><th>PJ</th><th>G</th><th>E</th><th>P</th><th>GF</th><th>GC</th><th>DIF</th><th>PTS</th><th>Racha</th></tr>
+          </thead>
+          <tbody>
+            {% for fila in tabla %}
+            <tr class="{{ 'q' if loop.index <= nq else ('out' if nq else '') }}">
+              <td>
+                <div class="tp-eq">
+                  <span class="tp-n">{{ loop.index }}</span>
+                  <img class="crest" loading="lazy" src="{{ fila.escudo_url | cdn(128) }}" alt="">
+                  <b>{{ fila.nombre_equipo }}</b>
+                </div>
+              </td>
+              <td class="dim">{{ fila.partidos_jugados }}</td>
+              <td>{{ fila.partidos_ganados }}</td>
+              <td>{{ fila.partidos_empatados }}</td>
+              <td>{{ fila.partidos_perdidos }}</td>
+              <td class="dim">{{ fila.goles_a_favor }}</td>
+              <td class="dim">{{ fila.goles_en_contra }}</td>
+              <td class="{{ 'tp-pos' if fila.diferencia_gol > 0 else ('tp-neg' if fila.diferencia_gol < 0 else 'dim') }}">{{ '+' if fila.diferencia_gol > 0 }}{{ fila.diferencia_gol }}</td>
+              <td><span class="tp-pts">{{ fila.cantidad_puntos }}</span></td>
+              <td>
+                <div class="tp-rk">
+                  {% if rachas[fila.nombre_equipo] %}{% for r in rachas[fila.nombre_equipo] %}<i class="{{ r }}" title="{{ {'G':'Ganó','E':'Empató','P':'Perdió'}[r] }}"></i>{% endfor %}{% else %}<span class="dim">—</span>{% endif %}
+                </div>
+              </td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% if nq %}
+      <div class="tp-leg">
+        <span><i class="q"></i>Clasifica a la fase final</span>
+        <span><i class="out"></i>Sin clasificar</span>
+        <span><i class="dot" style="background:#2f9e5a"></i>Ganó</span>
+        <span><i class="dot" style="background:#d3a21a"></i>Empató</span>
+        <span><i class="dot" style="background:var(--rojo)"></i>Perdió</span>
+      </div>
+      {% endif %}
+      {% else %}
+      <div class="tp-vacio">Todavía no hay datos cargados para esta categoría.</div>
+      {% endif %}
+    </div>
+
+    <aside class="tp-side">
+      <div class="tp-card">
+        <div class="tp-card-h"><h2>Estadísticas</h2></div>
+        {% if stats %}
+        {% for etiqueta, e, detalle in [
+          ('Más goleador', stats.mas_goleador, stats.mas_goleador.goles_a_favor ~ ' goles a favor'),
+          ('Menos goleado', stats.menos_goleado, stats.menos_goleado.goles_en_contra ~ ' goles en contra'),
+          ('Mejor diferencia', stats.mejor_diferencia, '+' ~ stats.mejor_diferencia.diferencia_gol ~ ' de diferencia')] %}
+        <div class="tp-stat">
+          <img class="crest" loading="lazy" src="{{ e.escudo_url | cdn(128) }}" alt="">
+          <div><small>{{ etiqueta }}</small><b>{{ e.nombre_equipo }}</b><span>{{ detalle }}</span></div>
+        </div>
+        {% endfor %}
+        {% else %}
+        <p class="tp-nota">No hay estadísticas disponibles.</p>
+        {% endif %}
+      </div>
+
+      <div class="tp-card">
+        <div class="tp-card-h"><h2>Cruces de la fase final</h2></div>
+        {% if cruces %}
+          {% for a, b in cruces %}
+          <div class="tp-cr"><span>{{ a.nombre_equipo }}</span><em>VS</em><span>{{ b.nombre_equipo }}</span></div>
+          {% endfor %}
+        {% else %}
+        <p class="tp-nota">No hay suficientes equipos para definir cruces.</p>
+        {% endif %}
+      </div>
+    </aside>
+
+  </div>
+</section>
+{% endblock %}
