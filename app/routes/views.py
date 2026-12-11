@@ -156,15 +156,21 @@ def _datos_portada():
             )
             opciones = (joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
             if ultimo is not None:
-                fase_label = ultimo.fase.nombre
+                base_fase = Partido.query.filter(
+                    Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
+                    Partido.fase_id == ultimo.fase_id,
+                )
+                # Ronda más reciente con resultados: 1 = ida, 2 = vuelta
+                ronda = base_fase.filter(Partido.jugado == True).with_entities(func.max(Partido.jornada)).scalar()
                 partidos = (
-                    Partido.query
-                    .filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
-                            Partido.fase_id == ultimo.fase_id)
+                    base_fase.filter(Partido.jornada == ronda)
                     .options(*opciones)
                     .order_by(Partido.fecha_partido, Partido.hora_partido, Partido.id)
                     .all()
                 )
+                fase_label = ultimo.fase.nombre
+                if ultimo.fase.ida_vuelta:
+                    fase_label += " · Vuelta" if ronda == 2 else " · Ida"
                 jornada = fase_label
             else:
                 jornada = regular.filter(Partido.jugado == True).with_entities(func.max(Partido.jornada)).scalar()
