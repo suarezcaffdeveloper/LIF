@@ -5,171 +5,299 @@
 {% block page_actions %}<a href="{{ url_for(cfg.volver) }}" class="ad-btn">← Volver a carga de fixture</a>{% endblock %}
 
 {% block extra_head %}
-<style>
-  .fh-barra { display:flex; flex-wrap:wrap; gap:.75rem; align-items:end; margin-bottom:1.25rem; }
-  .fh-barra .ad-field { margin:0; min-width:220px; }
-  .fh-jornada { margin-bottom:1.5rem; }
-  .fh-jornada-head { display:flex; flex-wrap:wrap; gap:.75rem; align-items:center; justify-content:space-between; margin-bottom:1rem; }
-  .fh-cruces { display:grid; grid-template-columns:repeat(auto-fill, minmax(320px, 1fr)); gap:1rem; }
-  .fh-cruce { background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:1rem; }
-  .fh-cruce-equipos { font-weight:600; color:var(--text); margin-bottom:.75rem; display:flex; flex-wrap:wrap; gap:.4rem; align-items:center; }
-  .fh-cruce-equipos small { color:var(--muted); font-weight:400; }
-  .fh-fecha-cruce { margin-bottom:.75rem; }
-  .fh-fila { display:grid; grid-template-columns:5.5rem 1fr auto; gap:.5rem; align-items:center; padding:.5rem 0; border-top:1px solid var(--line); }
-  .fh-fila-cat { color:var(--muted); font-size:.9rem; }
-  .fh-otra { grid-column:2 / 4; display:none; }
-  .fh-fila.con-otra .fh-otra { display:block; }
-  .fh-link { background:none; border:0; color:var(--muted); font-size:.8rem; cursor:pointer; text-decoration:underline; padding:0; }
-  .fh-jugado { opacity:.65; }
-  .fh-guardar { display:flex; justify-content:flex-end; margin-top:1rem; }
-</style>
+<link rel="stylesheet" href="{{ url_for('static', filename='admin/horarios.css') }}">
 {% endblock %}
 
+{% macro ico(nombre) -%}
+  {%- if nombre == 'cal' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>
+  {%- elif nombre == 'reloj' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+  {%- elif nombre == 'x' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+  {%- elif nombre == 'izq' -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+  {%- else -%}
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro campo_dia(valor, clase, etiqueta) -%}
+  <div class="fh-dia {{ clase }}{% if not valor %} vacio{% endif %}">
+    {{ ico('cal') }}
+    <input type="date" value="{{ valor.isoformat() if valor else '' }}" aria-label="{{ etiqueta }}">
+    <span class="fh-dia-txt" aria-hidden="true"></span>
+  </div>
+{%- endmacro %}
+
 {% block content %}
-<div class="fh-barra">
-  <div class="ad-field">
-    <label for="fh-sel">Ir a otra jornada</label>
-    <select id="fh-sel" class="ad-form">
-      <option value="">Próximas pendientes</option>
-      {% for j in todas %}
-        <option value="{{ j }}" {% if jornada_pedida == j %}selected{% endif %}>Jornada {{ j }}{% if j in pendientes %} · faltan datos{% endif %}</option>
-      {% endfor %}
-    </select>
-  </div>
-  <span class="ad-badge {% if pendientes %}ad-badge-warn{% else %}ad-badge-ok{% endif %}">
-    {% if pendientes %}{{ pendientes | length }} jornada{{ 's' if pendientes|length != 1 }} con datos pendientes{% else %}Todas las jornadas están completas{% endif %}
-  </span>
-</div>
+{% if not cinta %}
+  <div class="ad-vacio">No hay partidos cargados para este torneo. Cargalos primero desde la carga de fixture.</div>
+{% else %}
+<div class="fh">
 
-{% if not todas %}
-  <div class="ad-vacio">No hay partidos cargados para este torneo.</div>
-{% elif not bloques %}
-  <div class="ad-vacio">No quedan jornadas con fecha u hora pendiente. Elegí una jornada arriba si querés corregir algo.</div>
-{% endif %}
-
-{% for b in bloques %}
-<section class="ad-card fh-jornada" data-jornada="{{ b.jornada }}">
-  <div class="fh-jornada-head">
-    <h2 class="ad-h2">Jornada {{ b.jornada }}</h2>
-    {% if b.incompleta %}<span class="ad-badge ad-badge-warn">Faltan datos</span>{% else %}<span class="ad-badge ad-badge-ok">Completa</span>{% endif %}
-  </div>
-
-  <div class="fh-cruces">
-  {% for c in b.cruces %}
-    <div class="fh-cruce">
-      <div class="fh-cruce-equipos">
-        <span>{{ c.local }}</span><small>vs</small><span>{{ c.visitante }}</span>
-        {% if c.clasico %}<span class="ad-badge ad-badge-info">Clásico</span>{% endif %}
-      </div>
-      <div class="ad-field fh-fecha-cruce">
-        <label>Día del cruce</label>
-        <input type="date" class="fh-fecha" value="{{ c.fecha.isoformat() if c.fecha else '' }}">
-      </div>
-      {% for f in c.filas %}
-        {% set p = f.p %}
-        <div class="fh-fila{% if p.jugado %} fh-jugado{% endif %}{% if f.otra_fecha %} con-otra{% endif %}"
-             data-id="{{ p.id }}" data-cat="{{ f.cat }}">
-          <span class="fh-fila-cat">{{ f.nombre }}</span>
-          {% if p.jugado %}
-            <span class="ad-badge">Jugado{% if p.fecha_partido %} · {{ p.fecha_partido.strftime('%d/%m/%Y') }}{% endif %}</span>
-            <span></span>
-          {% else %}
-            <input type="time" class="fh-hora" value="{{ p.hora_partido.strftime('%H:%M') if p.hora_partido else '' }}" aria-label="Hora {{ f.nombre }}">
-            <button type="button" class="fh-link fh-toggle">Otro día</button>
-            <input type="date" class="fh-otra fh-fecha-propia" value="{{ p.fecha_partido.isoformat() if f.otra_fecha else '' }}" aria-label="Día {{ f.nombre }}">
-          {% endif %}
-        </div>
+  <nav class="fh-nav" aria-label="Jornadas">
+    <a class="fh-flecha" data-nav href="{{ url_for(cfg.endpoint, jornada=anterior) if anterior else '#' }}" aria-label="Jornada anterior" {% if not anterior %}aria-disabled="true" tabindex="-1"{% endif %}>{{ ico('izq') }}</a>
+    <div class="fh-cinta">
+      {% for j in cinta %}
+        <a class="fh-j" data-nav data-n="{{ j.n }}" data-estado="{{ j.estado }}" href="{{ url_for(cfg.endpoint, jornada=j.n) }}"
+           {% if j.n == actual %}aria-current="page"{% endif %} aria-label="Jornada {{ j.n }}">{{ j.n }}</a>
       {% endfor %}
     </div>
+    <a class="fh-flecha" data-nav href="{{ url_for(cfg.endpoint, jornada=siguiente) if siguiente else '#' }}" aria-label="Jornada siguiente" {% if not siguiente %}aria-disabled="true" tabindex="-1"{% endif %}>{{ ico('der') }}</a>
+    <div class="fh-resumen" aria-live="polite">
+      <strong>Jornada {{ actual }}</strong>
+      <span><b id="fh-listos">{{ resumen.listos }}</b> de {{ resumen.total }} cruces completos</span>
+    </div>
+  </nav>
+  <div class="fh-leyenda" aria-hidden="true">
+    <span class="pend"><i></i>Faltan datos</span><span class="ok"><i></i>Completa</span><span><i></i>Ya jugada</span>
+  </div>
+
+  <div class="fh-grilla">
+  {% for c in cruces %}
+    <article class="fh-card{% if not c.mismo_dia %} es-distintos{% endif %}" data-estado="{{ c.estado }}">
+      <header class="fh-card-cab">
+        <div class="fh-equipos">
+          <span class="fh-equipo">{{ c.local }}</span>
+          <span class="fh-vs">vs</span>
+          <span class="fh-equipo">{{ c.visitante }}</span>
+        </div>
+        <div class="fh-etiquetas">
+          {% if c.estado == 'jugado' %}<span class="ad-badge fh-estado">Jugado</span>
+          {% elif c.estado == 'completo' %}<span class="ad-badge ad-badge-ok fh-estado">Completo</span>
+          {% else %}<span class="ad-badge ad-badge-warn fh-estado">Faltan datos</span>{% endif %}
+          {% if c.clasico %}<span class="ad-badge ad-badge-info">Clásico</span>{% endif %}
+        </div>
+      </header>
+
+      {% if c.estado != 'jugado' %}
+      <fieldset class="fh-modo">
+        <legend>Días de los partidos</legend>
+        <label><input type="radio" name="modo-{{ loop.index }}" value="mismo" {% if c.mismo_dia %}checked{% endif %}>Mismo día</label>
+        <label><input type="radio" name="modo-{{ loop.index }}" value="distintos" {% if not c.mismo_dia %}checked{% endif %}>Días distintos</label>
+      </fieldset>
+
+      <div class="fh-dia-cruce-bloque">
+        <span class="fh-etq">Día del cruce</span>
+        {{ campo_dia(c.fecha, 'fh-dia-cruce', 'Día del cruce ' ~ c.local ~ ' contra ' ~ c.visitante) }}
+      </div>
+      {% endif %}
+
+      <div class="fh-filas">
+      {% for f in c.filas %}
+        {% set p = f.p %}
+        {% if p.jugado %}
+          <div class="fh-fila es-jugado">
+            <div class="fh-cat">{{ f.nombre }}</div>
+            <div class="fh-jugado"><span class="ad-badge">Jugado{% if p.fecha_partido %} · {{ p.fecha_partido.strftime('%d/%m/%Y') }}{% endif %}</span></div>
+          </div>
+        {% else %}
+          {% set hora = p.hora_partido.strftime('%H:%M') if p.hora_partido else '' %}
+          <div class="fh-fila" data-id="{{ p.id }}" data-cat="{{ f.cat }}">
+            <div class="fh-cat">{{ f.nombre }}</div>
+            <div class="fh-controles">
+              <div class="fh-campos">
+                {{ campo_dia(p.fecha_partido or c.fecha, 'fh-dia-fila', 'Día ' ~ f.nombre) }}
+                <div class="fh-hora">
+                  {{ ico('reloj') }}
+                  <input type="time" value="{{ hora }}" aria-label="Hora {{ f.nombre }}">
+                  <button type="button" class="fh-limpiar" aria-label="Borrar la hora de {{ f.nombre }}">{{ ico('x') }}</button>
+                </div>
+              </div>
+              <div class="fh-rapidas" role="group" aria-label="Horas rápidas {{ f.nombre }}">
+                {% for h in cfg.horas_rapidas %}
+                  <button type="button" class="fh-chip" data-hora="{{ h }}" aria-pressed="{{ 'true' if h == hora else 'false' }}">{{ h }}</button>
+                {% endfor %}
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      {% endfor %}
+      </div>
+    </article>
   {% endfor %}
   </div>
 
-  <div class="fh-guardar">
-    <button type="button" class="ad-btn ad-btn-primario fh-btn-guardar">Guardar jornada {{ b.jornada }}</button>
+  <div class="fh-barra" id="fh-barra">
+    <span class="fh-barra-txt" id="fh-barra-txt" aria-live="polite">Sin cambios</span>
+    <button type="button" class="ad-btn ad-btn-primario" id="fh-guardar" disabled>Guardar jornada {{ actual }}</button>
   </div>
-</section>
-{% endfor %}
+</div>
+{% endif %}
 {% endblock %}
 
 {% block scripts %}
 <script>
 (function () {
+  const root = document.querySelector('.fh');
+  if (!root) return;
   const URL_GUARDAR = {{ url_guardar | tojson }};
   const ES_MAYORES = {{ (grupo == 'mayores') | tojson }};
-  const URL_BASE = {{ url_for(cfg.endpoint) | tojson }};
+  const JORNADA = {{ actual | tojson }};
 
-  document.getElementById('fh-sel').addEventListener('change', function () {
-    location.href = this.value ? URL_BASE + '?jornada=' + encodeURIComponent(this.value) : URL_BASE;
-  });
+  const cards = Array.from(root.querySelectorAll('.fh-card'));
+  const barra = document.getElementById('fh-barra');
+  const barraTxt = document.getElementById('fh-barra-txt');
+  const btnGuardar = document.getElementById('fh-guardar');
+  const fmtDia = new Intl.DateTimeFormat('es-AR', { weekday: 'short', day: 'numeric', month: 'short' });
 
-  function sumarHoras(hhmm, horas) {
-    const [h, m] = hhmm.split(':').map(Number);
-    const t = (h + horas + 24) % 24;
-    return String(t).padStart(2, '0') + ':' + String(m).padStart(2, '0');
+  function etiquetaDia(v) {
+    const p = (v || '').split('-').map(Number);
+    if (p.length !== 3 || !p[0] || !p[1] || !p[2]) return 'Sin día';
+    return fmtDia.format(new Date(p[0], p[1] - 1, p[2])).replace(/\./g, '');
+  }
+  function pintarDia(wrap) {
+    const i = wrap.querySelector('input');
+    wrap.querySelector('.fh-dia-txt').textContent = etiquetaDia(i.value);
+    wrap.classList.toggle('vacio', !i.value);
+  }
+  function sumarHoras(hhmm, h) {
+    const p = hhmm.split(':').map(Number);
+    return String((p[0] + h + 24) % 24).padStart(2, '0') + ':' + String(p[1]).padStart(2, '0');
   }
 
-  document.querySelectorAll('.fh-fila').forEach(function (fila) {
-    const toggle = fila.querySelector('.fh-toggle');
-    if (toggle) {
-      toggle.addEventListener('click', function () {
-        const abre = !fila.classList.contains('con-otra');
-        fila.classList.toggle('con-otra', abre);
-        toggle.textContent = abre ? 'Usar día del cruce' : 'Otro día';
-        const propia = fila.querySelector('.fh-fecha-propia');
-        if (!abre) propia.value = '';
-      });
-      if (fila.classList.contains('con-otra')) toggle.textContent = 'Usar día del cruce';
-    }
-    const hora = fila.querySelector('.fh-hora');
-    if (hora) hora.addEventListener('input', function () { hora.dataset.auto = ''; });
-  });
-
-  // Mayores: al poner la hora de Reserva se sugiere la de Primera (+2 hs), editable.
-  if (ES_MAYORES) {
-    document.querySelectorAll('.fh-cruce').forEach(function (cruce) {
-      const res = cruce.querySelector('.fh-fila[data-cat="reserva"] .fh-hora');
-      const pri = cruce.querySelector('.fh-fila[data-cat="primera"] .fh-hora');
-      if (!res || !pri) return;
-      res.addEventListener('input', function () {
-        if (res.value && (!pri.value || pri.dataset.auto === '1')) {
-          pri.value = sumarHoras(res.value, 2);
-          pri.dataset.auto = '1';
-        }
-      });
+  // Lo que realmente se guardaría de un cruce, según el modo elegido.
+  function efectivos(card) {
+    const distintos = card.classList.contains('es-distintos');
+    const dc = card.querySelector('.fh-dia-cruce input');
+    return Array.from(card.querySelectorAll('.fh-fila[data-id]')).map(function (f) {
+      return {
+        id: f.dataset.id,
+        fecha: distintos ? f.querySelector('.fh-dia-fila input').value : (dc ? dc.value : ''),
+        hora: f.querySelector('.fh-hora input').value
+      };
     });
   }
 
-  document.querySelectorAll('.fh-btn-guardar').forEach(function (btn) {
-    btn.addEventListener('click', async function () {
-      const sec = btn.closest('.fh-jornada');
-      const partidos = [];
-      sec.querySelectorAll('.fh-cruce').forEach(function (cruce) {
-        const fechaCruce = cruce.querySelector('.fh-fecha').value;
-        cruce.querySelectorAll('.fh-fila').forEach(function (fila) {
-          const hora = fila.querySelector('.fh-hora');
-          if (!hora) return; // jugado: no se envía
-          const propia = fila.classList.contains('con-otra') ? fila.querySelector('.fh-fecha-propia').value : '';
-          partidos.push({ id: fila.dataset.id, fecha: propia || fechaCruce, hora: hora.value });
-        });
-      });
-      if (!partidos.length) { ElTablonAdmin.aviso('info', 'No hay partidos para guardar en esta jornada.'); return; }
-      btn.disabled = true;
-      try {
-        const r = await fetch(URL_GUARDAR, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ jornada: Number(sec.dataset.jornada), partidos: partidos })
-        });
-        const d = await r.json().catch(function () { return {}; });
-        if (!r.ok) { ElTablonAdmin.aviso('danger', d.error || 'No se pudo guardar.'); return; }
-        ElTablonAdmin.aviso('success', 'Jornada ' + sec.dataset.jornada + ' guardada.');
-      } catch (e) {
-        ElTablonAdmin.aviso('danger', 'Sin conexión. Probá de nuevo.');
-      } finally {
-        btn.disabled = false;
+  function sucio(card) { return JSON.stringify(efectivos(card)) !== card.dataset.orig; }
+
+  function estadoCard(card) {
+    const e = efectivos(card);
+    if (!e.length) return 'jugado';
+    return e.every(function (x) { return x.fecha && x.hora; }) ? 'completo' : 'faltan';
+  }
+
+  function actualizar() {
+    let listos = 0, cambios = 0, hayEditables = false;
+    cards.forEach(function (card) {
+      const est = estadoCard(card);
+      card.dataset.estado = est;
+      if (est !== 'jugado') hayEditables = true;
+      if (est === 'completo' || est === 'jugado') listos++;
+      const b = card.querySelector('.fh-estado');
+      if (est !== 'jugado') {
+        b.className = 'ad-badge fh-estado ' + (est === 'completo' ? 'ad-badge-ok' : 'ad-badge-warn');
+        b.textContent = est === 'completo' ? 'Completo' : 'Faltan datos';
       }
+      const s = sucio(card);
+      card.classList.toggle('is-sucio', s);
+      if (s) cambios++;
+      card.querySelectorAll('.fh-fila[data-id]').forEach(function (f) {
+        const h = f.querySelector('.fh-hora input').value;
+        f.querySelectorAll('.fh-chip').forEach(function (c) {
+          c.setAttribute('aria-pressed', c.dataset.hora === h ? 'true' : 'false');
+        });
+      });
     });
+    document.getElementById('fh-listos').textContent = listos;
+    const actual = root.querySelector('.fh-j[aria-current="page"]');
+    if (actual && hayEditables) actual.dataset.estado = listos === cards.length ? 'completa' : 'pendiente';
+    barra.classList.toggle('hay-cambios', cambios > 0);
+    barraTxt.textContent = cambios === 0 ? 'Sin cambios'
+      : cambios + (cambios === 1 ? ' cruce con cambios sin guardar' : ' cruces con cambios sin guardar');
+    btnGuardar.disabled = cambios === 0;
+  }
+
+  // Hora de Primera sugerida (+2 hs) a partir de la de Reserva; se puede cambiar.
+  function sugerir(input) {
+    if (!ES_MAYORES) return;
+    const fila = input.closest('.fh-fila');
+    if (!fila || fila.dataset.cat !== 'reserva' || !input.value) return;
+    const pri = fila.closest('.fh-card').querySelector('.fh-fila[data-cat="primera"] .fh-hora input');
+    if (pri && (!pri.value || pri.dataset.auto === '1')) {
+      pri.value = sumarHoras(input.value, 2);
+      pri.dataset.auto = '1';
+    }
+  }
+
+  root.querySelectorAll('.fh-dia').forEach(pintarDia);
+  cards.forEach(function (c) { c.dataset.orig = JSON.stringify(efectivos(c)); });
+
+  root.addEventListener('input', function (e) {
+    const t = e.target;
+    if (t.matches('.fh-dia input')) pintarDia(t.closest('.fh-dia'));
+    if (t.matches('.fh-hora input')) { t.dataset.auto = ''; sugerir(t); }
+    actualizar();
   });
+
+  root.addEventListener('change', function (e) {
+    const t = e.target;
+    if (!t.matches('.fh-modo input')) return;
+    const card = t.closest('.fh-card');
+    const distintos = t.value === 'distintos';
+    card.classList.toggle('es-distintos', distintos);
+    if (distintos) {
+      const dc = card.querySelector('.fh-dia-cruce input').value;
+      card.querySelectorAll('.fh-dia-fila input').forEach(function (i) {
+        if (!i.value && dc) { i.value = dc; pintarDia(i.closest('.fh-dia')); }
+      });
+    }
+    actualizar();
+  });
+
+  root.addEventListener('click', function (e) {
+    const chip = e.target.closest('.fh-chip');
+    const borrar = e.target.closest('.fh-limpiar');
+    if (!chip && !borrar) return;
+    const input = (chip || borrar).closest('.fh-controles').querySelector('.fh-hora input');
+    input.value = chip ? chip.dataset.hora : '';
+    input.dataset.auto = '';
+    sugerir(input);
+    actualizar();
+  });
+
+  // Cambiar de jornada con cambios sin guardar pide confirmación.
+  let avisarSalida = true;
+  function hayCambios() { return cards.some(sucio); }
+  root.addEventListener('click', function (e) {
+    const a = e.target.closest('a[data-nav]');
+    if (!a || a.getAttribute('aria-disabled') === 'true') return;
+    if (!hayCambios()) return;
+    e.preventDefault();
+    ElTablonAdmin.confirmar({
+      titulo: 'Hay cambios sin guardar',
+      texto: 'Si cambiás de jornada se pierden los cambios de la jornada ' + JORNADA + '.',
+      aceptar: 'Salir sin guardar', cancelar: 'Seguir editando', peligro: true
+    }).then(function (si) { if (si) { avisarSalida = false; location.href = a.href; } });
+  });
+  window.addEventListener('beforeunload', function (e) {
+    if (avisarSalida && hayCambios()) { e.preventDefault(); e.returnValue = ''; }
+  });
+
+  btnGuardar.addEventListener('click', async function () {
+    const modificados = cards.filter(sucio);
+    if (!modificados.length) return;
+    const partidos = [].concat.apply([], modificados.map(efectivos));
+    btnGuardar.disabled = true;
+    try {
+      const r = await fetch(URL_GUARDAR, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ jornada: JORNADA, partidos: partidos })
+      });
+      const d = await r.json().catch(function () { return {}; });
+      if (!r.ok) { ElTablonAdmin.aviso('danger', d.error || 'No se pudo guardar.'); return; }
+      modificados.forEach(function (c) { c.dataset.orig = JSON.stringify(efectivos(c)); });
+      ElTablonAdmin.aviso('success', 'Jornada ' + JORNADA + ' guardada.');
+    } catch (err) {
+      ElTablonAdmin.aviso('danger', 'Sin conexión. Probá de nuevo.');
+    } finally {
+      actualizar();
+    }
+  });
+
+  actualizar();
 })();
 </script>
 {% endblock %}

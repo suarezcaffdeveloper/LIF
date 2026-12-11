@@ -234,3 +234,46 @@ class TestHorariosFixture:
 
     def test_periodista_no_entra(self, periodista):
         assert periodista.get("/fixture_horarios_mayores").status_code in (302, 401, 403)
+
+
+class TestVistaHorariosUnaJornada:
+    """La pantalla muestra una sola jornada: sin cruces ni clubes repetidos."""
+
+    def _dos_jornadas(self, app, admin, liga):
+        a, b = liga
+        post(admin, "/guardar_partido_mayores", jornada="1", club_local=a, club_visitante=b)
+        with app.app_context():
+            t = Torneo.query.filter_by(activo=True).one()
+            for p in Partido.query.filter_by(torneo_id=t.id).all():
+                db.session.add(Partido(jornada=2, categoria=p.categoria, torneo_id=t.id, jugado=False,
+                                       equipo_local_id=p.equipo_visitante_id, equipo_visitante_id=p.equipo_local_id))
+            db.session.commit()
+
+    def _tarjetas(self, r):
+        return r.data.decode().count('<article class="fh-card')
+
+    def test_una_sola_jornada_y_cada_club_una_vez(self, app, admin, liga):
+        self._dos_jornadas(app, admin, liga)
+        r = admin.get("/fixture_horarios_mayores")
+        html = r.data.decode()
+        assert self._tarjetas(r) == 1
+        assert html.count('fh-equipo">Club A<') == 1 and html.count('fh-equipo">Club B<') == 1
+
+    def test_cinta_lista_todas_las_jornadas(self, app, admin, liga):
+        self._dos_jornadas(app, admin, liga)
+        html = admin.get("/fixture_horarios_mayores").data.decode()
+        assert 'data-n="1"' in html and 'data-n="2"' in html
+
+    def test_por_defecto_va_a_la_primera_pendiente(self, app, admin, liga):
+        self._dos_jornadas(app, admin, liga)
+        with app.app_context():
+            for p in Partido.query.filter_by(jornada=1).all():
+                p.fecha_partido, p.hora_partido = __import__("datetime").date(2030, 5, 4), __import__("datetime").time(14, 0)
+            db.session.commit()
+        assert "Jornada 2</strong>" in admin.get("/fixture_horarios_mayores").data.decode()
+
+    @pytest.mark.parametrize("valor,esperada", [("1", 1), ("2", 2), ("99", 1), ("abc", 1), ("-1", 1), ("", 1)])
+    def test_parametro_jornada(self, app, admin, liga, valor, esperada):
+        self._dos_jornadas(app, admin, liga)
+        html = admin.get(f"/fixture_horarios_mayores?jornada={valor}").data.decode()
+        assert f"Jornada {esperada}</strong>" in html and self._tarjetas(admin.get(f"/fixture_horarios_mayores?jornada={valor}")) == 1

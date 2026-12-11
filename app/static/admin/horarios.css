@@ -1,0 +1,103 @@
+/* Fechas y horarios del fixture. Todo vive dentro de .fh y usa solo las variables del panel,
+   así que sirve igual en claro y en oscuro. */
+
+.fh { --fh-campo-h: 44px; display: flex; flex-direction: column; gap: 16px; padding-bottom: 88px; }
+.fh svg { width: 18px; height: 18px; flex: none; }
+.fh [hidden] { display: none !important; }
+
+/* ── Navegación entre jornadas ─────────────────────────────────────── */
+.fh-nav { display: flex; align-items: center; gap: 10px; padding: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sombra); }
+.fh-flecha { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; flex: none; border: 1px solid var(--line-fuerte); border-radius: var(--r-s); background: var(--surface); color: var(--text); text-decoration: none; }
+.fh-flecha:hover { background: var(--surface-2); }
+.fh-flecha[aria-disabled="true"] { opacity: .35; pointer-events: none; }
+.fh-cinta { display: flex; gap: 6px; overflow-x: auto; padding: 4px 2px; flex: 1; min-width: 0; scrollbar-width: thin; }
+.fh-j { position: relative; display: inline-flex; align-items: center; justify-content: center; min-width: 42px; height: 40px; padding: 0 10px; flex: none; border: 1px solid var(--line); border-radius: var(--r-s); background: var(--surface-2); color: var(--text); font-weight: 600; font-size: 14.5px; text-decoration: none; }
+.fh-j:hover { border-color: var(--muted); }
+.fh-j::after { content: ''; position: absolute; top: 4px; right: 4px; width: 7px; height: 7px; border-radius: 50%; background: var(--muted); opacity: .45; }
+.fh-j[data-estado="pendiente"]::after { background: var(--warn); opacity: 1; }
+.fh-j[data-estado="completa"]::after { background: var(--ok); opacity: 1; }
+.fh-j[aria-current="page"] { background: var(--acento); border-color: var(--acento-sombra); color: var(--acento-ink); }
+.fh-j[aria-current="page"]::after { background: var(--acento-ink); opacity: .55; }
+.fh-j[aria-current="page"][data-estado="pendiente"]::after { background: var(--warn); opacity: 1; }
+.fh-j[aria-current="page"][data-estado="completa"]::after { background: var(--ok); opacity: 1; }
+.fh-resumen { display: flex; flex-direction: column; align-items: flex-end; flex: none; line-height: 1.25; text-align: right; }
+.fh-resumen strong { font-size: 15px; color: var(--text); }
+.fh-resumen span { font-size: 12.5px; color: var(--muted); }
+.fh-leyenda { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin: -4px 4px 0; }
+.fh-leyenda i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; background: var(--muted); opacity: .5; }
+.fh-leyenda .pend i { background: var(--warn); opacity: 1; }
+.fh-leyenda .ok i { background: var(--ok); opacity: 1; }
+
+/* ── Cruces ─────────────────────────────────────────────────────────── */
+.fh-grilla { display: grid; grid-template-columns: repeat(auto-fill, minmax(400px, 1fr)); gap: 16px; align-items: start; }
+.fh-card { display: flex; flex-direction: column; gap: 14px; padding: 16px; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--line-fuerte); border-radius: var(--r); box-shadow: var(--sombra); }
+.fh-card[data-estado="faltan"] { border-left-color: var(--warn); }
+.fh-card[data-estado="completo"] { border-left-color: var(--ok); }
+.fh-card.is-sucio { outline: 2px solid var(--acento); outline-offset: -1px; }
+.fh-card-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.fh-equipos { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.fh-equipo { font-weight: 700; font-size: 16px; color: var(--text); overflow-wrap: anywhere; }
+.fh-vs { font-size: 11.5px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.fh-etiquetas { display: flex; flex-direction: column; align-items: flex-end; gap: 6px; flex: none; }
+
+/* Interruptor "Mismo día / Días distintos" */
+.fh-modo { display: inline-flex; padding: 3px; gap: 2px; background: var(--surface-2); border-radius: var(--r-s); border: 0; margin: 0; width: fit-content; }
+.fh-modo legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.fh-modo label { position: relative; display: inline-flex; align-items: center; padding: 7px 14px; border-radius: 5px; font-size: 13.5px; font-weight: 600; color: var(--muted); cursor: pointer; min-height: 34px; }
+.fh-modo input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.fh-modo label:has(input:checked) { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0, 0, 0, .18); }
+.fh-modo label:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+
+/* Campos de día y hora */
+.fh-etq { display: block; margin-bottom: 6px; font-size: 12.5px; font-weight: 600; color: var(--muted); }
+.fh-dia, .fh-hora { position: relative; display: flex; align-items: center; height: var(--fh-campo-h); border: 1px solid var(--line-fuerte); border-radius: var(--r-s); background: var(--surface); color: var(--text); }
+.fh-dia:hover, .fh-hora:hover { border-color: var(--muted); }
+.fh-dia:focus-within, .fh-hora:focus-within { outline: 2px solid var(--focus); outline-offset: 1px; }
+.fh-dia > svg, .fh-hora > svg { margin-left: 12px; color: var(--muted); }
+.fh-dia input, .fh-hora input { flex: 1; min-width: 0; height: 100%; padding: 0 10px; border: 0; background: transparent; color: inherit; font: inherit; font-size: 15px; outline: none; }
+/* El ícono nativo del selector se estira sobre todo el campo y se oculta: un clic en cualquier parte abre el selector. */
+.fh-dia input::-webkit-calendar-picker-indicator,
+.fh-hora input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+.fh-limpiar, .fh-dia-txt { position: relative; z-index: 1; pointer-events: auto; }
+.fh-dia-txt { pointer-events: none; }
+.fh-dia-txt { padding-right: 12px; font-size: 13px; color: var(--muted); white-space: nowrap; text-transform: capitalize; }
+.fh-dia.vacio .fh-dia-txt { opacity: .7; text-transform: none; }
+.fh-hora { width: 176px; flex: none; }
+.fh-limpiar { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; margin-right: 6px; border: 0; border-radius: 50%; background: transparent; color: var(--muted); cursor: pointer; }
+.fh-limpiar:hover { background: var(--surface-2); color: var(--text); }
+.fh-limpiar svg { width: 14px; height: 14px; margin: 0; }
+
+/* Filas por categoría */
+.fh-filas { display: flex; flex-direction: column; border-top: 1px solid var(--line); }
+.fh-fila { display: grid; grid-template-columns: 76px 1fr; gap: 8px 12px; align-items: start; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.fh-fila:last-child { border-bottom: 0; padding-bottom: 0; }
+.fh-cat { padding-top: 12px; font-size: 14px; font-weight: 700; color: var(--text); }
+.fh-controles { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.fh-campos { display: flex; flex-wrap: wrap; gap: 8px; }
+.fh-campos .fh-dia-fila { flex: 1 1 200px; display: none; }
+.fh-card.es-distintos .fh-campos .fh-dia-fila { display: flex; }
+.fh-dia-cruce { margin-bottom: 0; }
+.fh-card.es-distintos .fh-dia-cruce-bloque { display: none; }
+.fh-rapidas { display: flex; flex-wrap: wrap; gap: 6px; }
+.fh-chip { padding: 5px 11px; min-height: 30px; border: 1px solid var(--line-fuerte); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.fh-chip:hover { background: var(--surface-2); }
+.fh-chip[aria-pressed="true"] { background: var(--acento); border-color: var(--acento-sombra); color: var(--acento-ink); }
+.fh-chip:focus-visible, .fh-limpiar:focus-visible, .fh-j:focus-visible, .fh-flecha:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.fh-jugado { display: flex; align-items: center; gap: 8px; padding-top: 8px; }
+
+/* Barra de guardado fija */
+.fh-barra { position: sticky; bottom: 12px; z-index: 5; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; background: var(--surface); border: 1px solid var(--line-fuerte); border-radius: var(--r); box-shadow: 0 8px 28px -8px rgba(16, 24, 38, .35); }
+.fh-barra-txt { font-size: 14px; color: var(--muted); }
+.fh-barra.hay-cambios .fh-barra-txt { color: var(--text); font-weight: 600; }
+.fh-barra .ad-btn[disabled] { opacity: .5; cursor: not-allowed; }
+
+@media (max-width: 640px) {
+  .fh-grilla { grid-template-columns: 1fr; }
+  .fh-nav { flex-wrap: wrap; }
+  .fh-cinta { order: 3; flex-basis: 100%; }
+  .fh-resumen { margin-left: auto; }
+  .fh-fila { grid-template-columns: 1fr; }
+  .fh-cat { padding-top: 0; }
+  .fh-hora { width: 100%; }
+  .fh-barra { flex-direction: column; align-items: stretch; text-align: center; }
+}

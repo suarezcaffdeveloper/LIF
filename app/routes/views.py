@@ -2737,6 +2737,7 @@ _HORARIOS_GRUPOS = {
         'volver': 'views.cargar_fixture_mayores_view',
         'guardar': 'views.guardar_horarios_mayores',
         'endpoint': 'views.fixture_horarios_mayores',
+        'horas_rapidas': ['13:00', '14:00', '15:30', '16:00', '17:30', '18:00'],
     },
     'inferiores': {
         'titulo': 'Inferiores',
@@ -2745,6 +2746,7 @@ _HORARIOS_GRUPOS = {
         'volver': 'views.cargar_fixture_inferiores',
         'guardar': 'views.guardar_horarios_inferiores',
         'endpoint': 'views.fixture_horarios_inferiores',
+        'horas_rapidas': ['09:00', '10:30', '12:00', '13:00'],
     },
 }
 
@@ -2790,29 +2792,43 @@ def _vista_horarios(grupo):
         clave = (p.equipo_local.club_id, p.equipo_visitante.club_id)
         por_jornada.setdefault(p.jornada, {}).setdefault(clave, {})[cat] = p
 
-    def incompleta(j):
-        return any(
-            not p.jugado and (p.fecha_partido is None or p.hora_partido is None)
-            for cruce in por_jornada[j].values() for p in cruce.values()
-        )
+    def estado_cruce(cats):
+        pendientes = [p for p in cats.values() if not p.jugado]
+        if not pendientes:
+            return 'jugado'
+        if all(p.fecha_partido and p.hora_partido for p in pendientes):
+            return 'completo'
+        return 'faltan'
+
+    def estado_jornada(j):
+        estados = [estado_cruce(c) for c in por_jornada[j].values()]
+        if 'faltan' in estados:
+            return 'pendiente'
+        return 'jugada' if all(e == 'jugado' for e in estados) else 'completa'
 
     todas = sorted(por_jornada)
-    pendientes = [j for j in todas if incompleta(j)]
+    cinta = [{'n': j, 'estado': estado_jornada(j)} for j in todas]
+    pendientes = [c['n'] for c in cinta if c['estado'] == 'pendiente']
 
     pedida = request.args.get('jornada', '')
-    if pedida.isascii() and pedida.isdigit() and int(pedida) in por_jornada:
-        mostrar = [int(pedida)]
+    pedida = int(pedida) if pedida.isascii() and pedida.isdigit() else None
+    if pedida in por_jornada:
+        actual = pedida
     elif pendientes:
-        primera = pendientes[0]
-        siguiente = [j for j in todas if j > primera][:1]
-        mostrar = [primera] + siguiente
+        actual = pendientes[0]
     else:
-        mostrar = []
+        actual = todas[-1] if todas else None
 
-    bloques = []
-    for j in mostrar:
-        cruces = []
-        for (loc, vis), cats in por_jornada[j].items():
+    cruces = []
+    resumen = {'total': 0, 'listos': 0}
+    anterior = siguiente = None
+    if actual is not None:
+        i = todas.index(actual)
+        anterior = todas[i - 1] if i > 0 else None
+        siguiente = todas[i + 1] if i + 1 < len(todas) else None
+
+        ordenados = sorted(por_jornada[actual].items(), key=lambda kv: min(p.id for p in kv[1].values()))
+        for (loc, vis), cats in ordenados:
             lc, vc = clubes.get(loc), clubes.get(vis)
             loc_l = (lc.localidad or '').strip().lower() if lc else ''
             loc_v = (vc.localidad or '').strip().lower() if vc else ''
@@ -2822,24 +2838,28 @@ def _vista_horarios(grupo):
             ]
             fechas = [f['p'].fecha_partido for f in filas if not f['p'].jugado and f['p'].fecha_partido]
             fecha_cruce = max(set(fechas), key=fechas.count) if fechas else None
-            for f in filas:
-                fp = f['p'].fecha_partido
-                f['otra_fecha'] = bool(not f['p'].jugado and fp and fp != fecha_cruce)
+            # "Mismo día" mientras ningún partido pendiente tenga una fecha distinta a la del cruce.
+            mismo_dia = all(
+                f['p'].jugado or f['p'].fecha_partido in (None, fecha_cruce) for f in filas
+            )
+            estado = estado_cruce(cats)
+            resumen['total'] += 1
+            resumen['listos'] += estado in ('completo', 'jugado')
             cruces.append({
                 'local': lc.nombre if lc else '?',
                 'visitante': vc.nombre if vc else '?',
                 'clasico': bool(loc_l and loc_v and loc_l == loc_v),
                 'fecha': fecha_cruce,
+                'mismo_dia': mismo_dia,
+                'estado': estado,
                 'filas': filas,
             })
-        cruces.sort(key=lambda c: (c['local'], c['visitante']))
-        bloques.append({'jornada': j, 'cruces': cruces, 'incompleta': j in pendientes})
 
     return render_template(
         'plantillasAdmin/fixture_horarios.html',
         grupo=grupo, cfg=cfg, torneo=torneo, temporada=temporada,
-        bloques=bloques, todas=todas, pendientes=pendientes,
-        jornada_pedida=int(pedida) if (pedida.isascii() and pedida.isdigit()) else None,
+        cruces=cruces, cinta=cinta, actual=actual, resumen=resumen,
+        anterior=anterior, siguiente=siguiente,
         url_guardar=url_for(cfg['guardar']),
     )
 
