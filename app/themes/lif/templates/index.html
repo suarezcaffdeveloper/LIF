@@ -74,36 +74,6 @@
 </section>
 {% include '_en_vivo.html' %}
 
-{# ═════════ Clubes (carrusel) ═════════ #}
-<section class="s s-crema" id="clubes">
-  <div class="wrap">
-    <header class="s-head rv">
-      <div><span class="eyebrow">Los protagonistas</span><h2>Clubes</h2></div>
-      {% if clubes %}
-      <div class="car-ctrl" aria-label="Controles del carrusel">
-        <button type="button" class="car-btn" data-dir="-1" aria-label="Anterior"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button>
-        <button type="button" class="car-btn" data-dir="1" aria-label="Siguiente"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
-      </div>
-      {% endif %}
-    </header>
-  </div>
-  {% if clubes %}
-  <div class="car rv" id="car" tabindex="0" role="group" aria-roledescription="carrusel" aria-label="Clubes de la liga">
-    <div class="car-stage">
-      {% for club in clubes %}
-      <article class="club" aria-label="{{ club.nombre }}">
-        <div class="club-crest">{{ escudo(club) }}</div>
-        <h3>{{ club.nombre }}</h3>
-        <a href="{{ url_for('views.club_plantel', club_id=club.id) }}" class="club-link">Ver planteles {{ flecha|safe }}</a>
-      </article>
-      {% endfor %}
-    </div>
-  </div>
-  {% else %}
-  <div class="wrap"><div class="empty">Todavía no hay clubes cargados.</div></div>
-  {% endif %}
-</section>
-
 {# ═════════ Noticias ═════════ #}
 <section class="s s-papel" id="noticias">
   <div class="wrap">
@@ -276,4 +246,34 @@
     {% endif %}
   </div>
 </section>
+{# ═════════ Clubes (carrusel) ═════════ #}
+<section class="s s-crema" id="clubes">
+  <div class="wrap">
+    <header class="s-head rv">
+      <div><span class="eyebrow">Los protagonistas</span><h2>Clubes</h2></div>
+      {% if clubes %}
+      <div class="car-ctrl" aria-label="Controles del carrusel">
+        <button type="button" class="car-btn" data-dir="-1" aria-label="Anterior"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M13 8H3M7 4L3 8l4 4"/></svg></button>
+        <button type="button" class="car-btn" data-dir="1" aria-label="Siguiente"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 8h10M9 4l4 4-4 4"/></svg></button>
+      </div>
+      {% endif %}
+    </header>
+  </div>
+  {% if clubes %}
+  <div class="car rv" id="car" tabindex="0" role="group" aria-roledescription="carrusel" aria-label="Clubes de la liga">
+    <div class="car-stage">
+      {% for club in clubes %}
+      <article class="club" aria-label="{{ club.nombre }}">
+        <div class="club-crest">{{ escudo(club) }}</div>
+        <h3>{{ club.nombre }}</h3>
+        <a href="{{ url_for('views.club_plantel', club_id=club.id) }}" class="club-link">Ver planteles {{ flecha|safe }}</a>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+  {% else %}
+  <div class="wrap"><div class="empty">Todavía no hay clubes cargados.</div></div>
+  {% endif %}
+</section>
+
 {% endblock %}
