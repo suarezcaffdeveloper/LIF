@@ -63,6 +63,21 @@
     </nav>
 
     <div class="nav-end">
+      {% if secciones_menu %}
+      <div class="more-menu" id="more-menu">
+        <button type="button" class="burger" id="more-btn" aria-expanded="false" aria-controls="more-panel" aria-label="Más secciones">
+          <span></span><span></span><span></span>
+        </button>
+        <div class="more-panel" id="more-panel" role="menu">
+          <span class="more-title">Más</span>
+          {% for sec in secciones_menu %}
+          <a href="{{ url_for(sec.endpoint) }}" role="menuitem" class="{{ 'on' if ep == sec.endpoint }}">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ sec.icono|safe }}</svg>{{ sec.etiqueta }}
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endif %}
       {% if current_user.is_authenticated %}
         {% if current_user.rol == 'administrador' %}<a href="{{ url_for('views.adminview') }}" class="cta cta-alt">Panel admin</a>{% endif %}
         {% if current_user.rol == 'periodista' %}<a href="{{ url_for('views.panel_periodista') }}" class="cta cta-alt">Panel periodista</a>{% endif %}
@@ -83,7 +98,22 @@
   <a href="{{ url_for('views.tabla_posiciones', categoria=primera.parametro_url) }}" class="{{ 'on' if ep == 'views.tabla_posiciones' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg><span>Tabla</span></a>
   <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}" class="{{ 'on' if ep == 'views.mostrar_estadisticas' }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7l4 3-1.5 5h-5L8 10z"/></svg><span>Goles</span></a>
   <a href="{{ url_for('views.todas_noticias') }}" class="{{ 'on' if ep in ('views.todas_noticias', 'views.noticia_detalle', 'views.todos_videos') }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 5h13v14H6a2 2 0 01-2-2zM17 9h3v8a2 2 0 01-2 2M8 9h5M8 13h5"/></svg><span>Noticias</span></a>
+  {% if secciones_menu %}
+  <button type="button" id="sheet-btn" aria-expanded="false" aria-controls="sheet" class="{{ 'on' if secciones_menu|selectattr('endpoint', 'equalto', ep)|list }}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Más</span></button>
+  {% endif %}
 </nav>
+{% if secciones_menu %}
+<div class="sheet-back" id="sheet-back"></div>
+<div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="Más secciones">
+  <span class="sheet-grip" aria-hidden="true"></span>
+  <span class="more-title">Más</span>
+  {% for sec in secciones_menu %}
+  <a href="{{ url_for(sec.endpoint) }}" class="{{ 'on' if ep == sec.endpoint }}">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">{{ sec.icono|safe }}</svg>{{ sec.etiqueta }}
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
 
 <main>{% block content %}{% endblock %}</main>
 
@@ -99,7 +129,7 @@
       <a href="{{ url_for('views.tabla_posiciones', categoria=primera.parametro_url) }}">Posiciones</a>
       <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}">Goleadores</a>
       <a href="{{ url_for('views.todos_videos') }}">Videos</a>
-      {% if url_campeones %}<a href="{{ url_for('views.campeones') }}">Campeones</a>{% endif %}
+      {% for sec in secciones_menu %}<a href="{{ url_for(sec.endpoint) }}">{{ sec.etiqueta }}</a>{% endfor %}
     </nav>
   </div>
   <div class="wrap foot-bot">

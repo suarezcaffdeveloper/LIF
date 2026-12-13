@@ -1,0 +1,10 @@
+{% extends "base.html" %}
+{% block title %}{{ seccion.etiqueta }}{% endblock %}
+
+{% block content %}
+<div style="max-width:720px;margin:0 auto;padding:56px 16px 96px;text-align:center">
+    <div style="font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--verde);margin-bottom:10px">Información oficial</div>
+    <h1 style="font-family:'Barlow Condensed',sans-serif;font-size:clamp(2rem,8vw,3.2rem);font-weight:900;text-transform:uppercase;color:#fff;margin:0 0 16px">{{ seccion.etiqueta }}</h1>
+    <p style="color:var(--texto-dim)">Próximamente. Estamos preparando esta sección.</p>
+</div>
+{% endblock %}

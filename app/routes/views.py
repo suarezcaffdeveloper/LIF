@@ -10,7 +10,7 @@ from sqlalchemy import func, or_, and_, literal
 from sqlalchemy.orm import joinedload, selectinload
 from app.utils.email_utils import enviar_mail_bienvenida, enviar_mail_jornada, jornada_completa
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
-from app.ligas import LIGA, FORMATO, HISTORIAL
+from app.ligas import LIGA, FORMATO, HISTORIAL, SECCIONES, SECCIONES_MENU
 from app.ligas import historial_comun
 from app.temas import tema_actual
 from app.utils.cache_paginas import cache_publico
@@ -270,7 +270,7 @@ def todas_noticias():
 @cache_publico
 def campeones():
     """Histórico de campeones (por décadas) y palmarés. Solo si la liga cargó su historial."""
-    if HISTORIAL is None:
+    if HISTORIAL is None or SECCIONES["campeones"] not in SECCIONES_MENU:
         abort(404)
     return render_template(
         'campeones.html',
@@ -278,6 +278,32 @@ def campeones():
         palmares=historial_comun.palmares(HISTORIAL.CAMPEONATOS, HISTORIAL.CLUBES),
         notas=HISTORIAL.NOTAS,
     )
+
+
+def _seccion_vacia(slug):
+    """Secciones del menú "Más" que todavía no tienen contenido: página con aviso."""
+    seccion = SECCIONES[slug]
+    if seccion not in SECCIONES_MENU:
+        abort(404)
+    return render_template('seccion_vacia.html', seccion=seccion)
+
+
+@views.route('/boletines')
+@cache_publico
+def boletines():
+    return _seccion_vacia('boletines')
+
+
+@views.route('/parte-arbitral')
+@cache_publico
+def parte_arbitral():
+    return _seccion_vacia('parte_arbitral')
+
+
+@views.route('/sanciones')
+@cache_publico
+def sanciones():
+    return _seccion_vacia('sanciones')
 
 
 @views.route('/videos')

@@ -17,6 +17,30 @@
   window.addEventListener('resize', onScroll);
   onScroll();
 
+  /* ───── Menú "Más": panel en PC, hoja inferior en celular ───── */
+  var menuMas = $('#more-menu'), btnMas = $('#more-btn');
+  if (menuMas && btnMas) {
+    var cerrarMas = function () { menuMas.classList.remove('open'); btnMas.setAttribute('aria-expanded', 'false'); };
+    btnMas.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var abrir = !menuMas.classList.contains('open');
+      menuMas.classList.toggle('open', abrir);
+      btnMas.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+    });
+    document.addEventListener('click', function (e) { if (!menuMas.contains(e.target)) cerrarMas(); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') { cerrarMas(); btnMas.focus(); } });
+  }
+  var btnHoja = $('#sheet-btn'), hoja = $('#sheet'), fondoHoja = $('#sheet-back');
+  if (btnHoja && hoja) {
+    var abrirHoja = function (si) {
+      document.body.classList.toggle('sheet-open', si);
+      btnHoja.setAttribute('aria-expanded', si ? 'true' : 'false');
+    };
+    btnHoja.addEventListener('click', function () { abrirHoja(!document.body.classList.contains('sheet-open')); });
+    if (fondoHoja) fondoHoja.addEventListener('click', function () { abrirHoja(false); });
+    document.addEventListener('keydown', function (e) { if (e.key === 'Escape') abrirHoja(false); });
+  }
+
   /* ───── Reveal: .rv aparece al entrar al viewport; .in dispara también las filas escalonadas ───── */
   var rv = $$('.rv');
   if (rv.length && 'IntersectionObserver' in window && !reducir) {

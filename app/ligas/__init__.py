@@ -30,6 +30,29 @@ class Categoria:
 
 
 @dataclass(frozen=True)
+class Seccion:
+    slug: str         # clave que cada liga lista en `Liga.secciones`
+    etiqueta: str     # texto del menú
+    endpoint: str     # vista de views.py
+    icono: str        # trazos SVG (viewBox 24x24) para el menú del celular
+
+
+# Secciones opcionales del menú "Más". Cada liga elige cuáles muestra (`Liga.secciones`).
+SECCIONES = {
+    s.slug: s for s in (
+        Seccion("boletines", "Boletines oficiales", "views.boletines",
+                '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>'),
+        Seccion("campeones", "Campeones y palmarés", "views.campeones",
+                '<path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 21h8M10 17h4"/>'),
+        Seccion("parte_arbitral", "Parte arbitral", "views.parte_arbitral",
+                '<path d="M5 3v18M5 4h11l-2 4 2 4H5"/>'),
+        Seccion("sanciones", "Sanciones", "views.sanciones",
+                '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'),
+    )
+}
+
+
+@dataclass(frozen=True)
 class Liga:
     slug: str
     nombre: str                      # 'Liga Interprovincial de Fútbol'
@@ -51,6 +74,8 @@ class Liga:
     # paleta). Sin valor, cada tema usa su paleta propia.
     color_marca: str = ""            # ej. '#0B4A34'
     color_marca_2: str = ""          # color de contraste, ej. '#FF5A36'
+    # Secciones del menú "Más" que tiene esta liga (claves de SECCIONES), en orden.
+    secciones: tuple = field(default_factory=tuple)
     # cuentas iniciales / demo
     email_admin_inicial: str = "admin@liga.com"
     email_demo: str = "demo@liga.com"
@@ -129,3 +154,8 @@ def _cargar_historial():
 
 LIGA, FORMATO = _cargar()
 HISTORIAL = _cargar_historial()
+# Secciones que se muestran: las de la liga, y "campeones" solo si cargó su historial.
+SECCIONES_MENU = tuple(
+    SECCIONES[slug] for slug in LIGA.secciones
+    if slug in SECCIONES and (slug != "campeones" or HISTORIAL is not None)
+)

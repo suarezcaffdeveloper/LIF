@@ -21,7 +21,7 @@ from .utils.videos import video_embed, video_enlace, youtube_id_valido
 from .utils.videos_r2 import video_player, video_href, video_miniatura
 from .database.db import db, DEMO_BIND_KEY, DEMO_ROLE, is_demo_mode, set_demo_mode
 from .models.models import Usuario
-from .ligas import LIGA, FORMATO, HISTORIAL, PRODUCTO
+from .ligas import LIGA, FORMATO, HISTORIAL, PRODUCTO, SECCIONES_MENU
 from dataclasses import replace
 from .temas import AppConTemas, cargar_tema, tema_actual, contexto_escaparate
 
@@ -344,7 +344,7 @@ def create_app():
         return {
             "liga": liga, "producto": PRODUCTO, "anio": datetime.now().year, "tema": tema_actual(app),
             "clasificados": getattr(FORMATO, "CLASIFICADOS", 0),
-            "url_campeones": HISTORIAL is not None,
+            "secciones_menu": SECCIONES_MENU,
             "escaparate": contexto_escaparate(app),
         }
 

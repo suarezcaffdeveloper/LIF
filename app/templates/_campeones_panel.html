@@ -6,6 +6,8 @@
       <h2 id="cm-h-hist">Histórico de campeones</h2>
     </header>
 
+    <div class="cm-hist">
+    <div class="cm-ctrl">
     <div class="cm-pager" role="group" aria-label="Cambiar de década">
       <button type="button" class="cm-arrow" data-cm-prev aria-label="Década anterior">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
@@ -23,6 +25,8 @@
       {% for d in decadas|reverse %}
       <button type="button" role="tab" class="cm-chip" data-cm-ir="{{ loop.revindex0 }}" aria-selected="{{ 'true' if loop.last else 'false' }}">{{ d.decada }}s</button>
       {% endfor %}
+    </div>
+
     </div>
 
     <div class="cm-decs" data-cm-decs>
@@ -51,24 +55,27 @@
       </div>
       {% endfor %}
     </div>
+    </div>
   </section>
 
   <section class="cm-card" aria-labelledby="cm-h-pal" id="palmares">
     <header class="cm-head">
       <h2 id="cm-h-pal">Palmarés</h2>
-      <p>Títulos de Primera División por club. Tocá un club para ver los años.</p>
+      <p>Títulos de Primera División por club. <span class="cm-solo-cel">Tocá un club para ver los años.</span></p>
     </header>
-    <ol class="cm-pal">
+    {% set maximo = palmares[0].titulos if palmares else 1 %}
+    <ol class="cm-pal" data-cm-pal>
       {% for f in palmares %}
-      <li>
-        <details class="cm-det">
-          <summary>
-            <span class="cm-pos">{{ f.puesto }}</span>
-            <span class="cm-quien"><b>{{ f.club.nombre }}</b><small>{{ f.club.localidad }}</small></span>
-            <span class="cm-tit" aria-label="{{ f.titulos }} título{{ '' if f.titulos == 1 else 's' }}"><i aria-hidden="true">★</i> {{ f.titulos }}</span>
-          </summary>
-          <p class="cm-anios">{{ f.anios|join(' · ') }}</p>
-        </details>
+      <li class="cm-p">
+        <button type="button" class="cm-p-head" aria-expanded="false" aria-controls="cm-anios-{{ loop.index }}">
+          <span class="cm-pos">{{ f.puesto }}</span>
+          <span class="cm-quien"><b>{{ f.club.nombre }}</b><small>{{ f.club.localidad }}</small></span>
+          <span class="cm-anios-d" aria-hidden="true">{{ f.anios|join(' · ') }}</span>
+          <span class="cm-p-barra" aria-hidden="true"><i style="--w:{{ (f.titulos / maximo * 100)|round(1) }}%"></i></span>
+          <span class="cm-tit" aria-label="{{ f.titulos }} título{{ '' if f.titulos == 1 else 's' }}"><i aria-hidden="true">★</i> {{ f.titulos }}</span>
+          <svg class="cm-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>
+        </button>
+        <div class="cm-anios-wrap" id="cm-anios-{{ loop.index }}"><div class="cm-anios-in"><p class="cm-anios">{{ f.anios|join(' · ') }}</p></div></div>
       </li>
       {% endfor %}
     </ol>
@@ -85,6 +92,25 @@
 (function () {
   var raiz = document.querySelector('[data-cm]');
   if (!raiz) return;
+
+  /* Palmarés: en celular cada club abre y cierra sus años con animación; en PC los años están siempre visibles. */
+  var pal = raiz.querySelector('[data-cm-pal]');
+  if (pal) {
+    raiz.classList.add('cm-acc');
+    var pc = window.matchMedia('(min-width: 900px)');
+    var botones = Array.prototype.slice.call(pal.querySelectorAll('.cm-p-head'));
+    botones.forEach(function (b) {
+      b.addEventListener('click', function () {
+        var li = b.parentNode, abrir = b.getAttribute('aria-expanded') !== 'true';
+        b.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        li.classList.toggle('abierto', abrir);
+      });
+    });
+    var ajustar = function () { botones.forEach(function (b) { b.disabled = pc.matches; }); };
+    if (pc.addEventListener) pc.addEventListener('change', ajustar); else pc.addListener(ajustar);
+    ajustar();
+  }
+
   var decs = raiz.querySelectorAll('[data-cm-dec]');
   if (decs.length < 2) return;
   var prev = raiz.querySelector('[data-cm-prev]'), next = raiz.querySelector('[data-cm-next]');
@@ -120,6 +146,12 @@
     x0 = null;
     if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) ir(actual + (dx > 0 ? 1 : -1));
   }, { passive: true });
+
+  /* Flechas del teclado: década anterior / siguiente cuando el foco está en el filtro. */
+  raiz.querySelector('.cm-ctrl').addEventListener('keydown', function (e) {
+    if (e.key === 'ArrowLeft') { ir(actual + 1); e.preventDefault(); }
+    if (e.key === 'ArrowRight') { ir(actual - 1); e.preventDefault(); }
+  });
 
   ir(0);
 })();

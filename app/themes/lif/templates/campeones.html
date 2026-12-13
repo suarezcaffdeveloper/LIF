@@ -53,15 +53,25 @@
 /* Palmarés */
 .cm-pal{list-style:none;margin:8px 0 0;padding:0}
 .cm-pal>li{border-top:1px solid var(--linea)}
-.cm-det summary{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 18px;cursor:pointer;list-style:none;-webkit-tap-highlight-color:transparent}
-.cm-det summary::-webkit-details-marker{display:none}
+.cm-p-head{display:flex;align-items:center;gap:14px;width:100%;min-height:64px;padding:10px 18px;text-align:left;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:background .3s}
+.cm-p-head:disabled{cursor:default;color:inherit}
+.cm-anios-d,.cm-p-barra{display:none}
 .cm-pos{flex:none;width:30px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:24px;color:var(--tinta-faint)}
 .cm-pal>li:nth-child(-n+3) .cm-pos{color:var(--azul)}
-.cm-det .cm-quien{flex:1}
+.cm-p .cm-quien{flex:1;text-align:left}
+.cm-chev{flex:none;width:20px;height:20px;color:var(--tinta-faint);transition:transform .38s cubic-bezier(.2,.7,.2,1),color .3s}
+.cm-p.abierto .cm-chev{transform:rotate(180deg);color:var(--azul)}
 .cm-tit{flex:none;display:inline-flex;align-items:center;gap:6px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:28px;line-height:1;color:var(--tinta)}
 .cm-tit i{font-style:normal;font-size:20px;color:var(--azul)}
-.cm-det[open] summary{background:var(--azul-tenue)}
-.cm-anios{margin:0;padding:12px 18px 16px 62px;font-size:15px;line-height:1.6;color:var(--tinta-dim);background:var(--azul-tenue);overflow-wrap:anywhere}
+.cm-p.abierto .cm-p-head{background:var(--azul-tenue)}
+/* Años del club: abren y cierran deslizando (altura 0fr → 1fr). Sin JavaScript quedan visibles. */
+.cm-anios-wrap{display:grid;grid-template-rows:1fr;background:var(--azul-tenue)}
+.cm-anios-in{overflow:hidden;min-height:0}
+.cm-anios{margin:0;padding:12px 18px 16px 62px;font-size:15px;line-height:1.6;color:var(--tinta-dim);overflow-wrap:anywhere}
+.cm-acc .cm-anios-wrap{grid-template-rows:0fr;transition:grid-template-rows .4s cubic-bezier(.2,.7,.2,1)}
+.cm-acc .cm-p.abierto .cm-anios-wrap{grid-template-rows:1fr}
+.cm-acc .cm-anios{opacity:0;transform:translateY(-8px);transition:opacity .25s,transform .4s cubic-bezier(.2,.7,.2,1)}
+.cm-acc .cm-p.abierto .cm-anios{opacity:1;transform:none;transition-delay:.08s}
 
 .cm-notas{list-style:none;margin:0;padding:0 4px;display:grid;gap:8px;font-size:13px;line-height:1.5;color:var(--tinta-dim)}
 .cm-notas li{padding-left:14px;position:relative}
@@ -72,10 +82,62 @@
   .cp-main{padding-top:40px}
   .cm-fila{padding:16px 28px}
   .cm-head{padding:24px 28px 6px}
-  .cm-det summary{padding:10px 28px}
+  .cm-p-head{padding:10px 28px}
   .cm-anios{padding-left:72px}
 }
-@media(prefers-reduced-motion:reduce){.cm-arrow,.cm-chip{transition:none}}
+@media(prefers-reduced-motion:reduce){.cm-arrow,.cm-chip,.cm-chev,.cm-acc .cm-anios-wrap,.cm-acc .cm-anios{transition:none}}
+
+/* ───── Escritorio: a todo el ancho, editorial y sin cards ───── */
+@media(min-width:900px){
+  .cp-hero{padding:140px 0 56px}
+  .cp-main{padding:72px 0 130px}
+  .cm{max-width:none;gap:110px}
+  .cm-card{background:none;border:0;border-radius:0;box-shadow:none;overflow:visible}
+  .cm-head{padding:0 0 26px;border-bottom:2px solid var(--tinta);display:flex;align-items:baseline;justify-content:space-between;gap:32px}
+  .cm-head h2{font-size:clamp(44px,4.4vw,64px)}
+  .cm-head p{margin:0;font-size:17px}
+  .cm-solo-cel{display:none}
+
+  /* Histórico: década gigante con controles a la izquierda, años en dos columnas a la derecha */
+  .cm-hist{display:grid;grid-template-columns:minmax(360px,460px) minmax(0,1fr);column-gap:88px;align-items:start;padding-top:40px}
+  .cm-ctrl{position:sticky;top:120px}
+  .cm-js .cm-pager{display:grid;grid-template-columns:auto auto 1fr;grid-template-areas:"label label label" "prev next .";gap:20px 14px;padding:0}
+  .cm-pager-label{grid-area:label;text-align:left;gap:6px}
+  .cm-pager-label b{font-size:clamp(110px,11vw,190px);line-height:.85;letter-spacing:.01em}
+  .cm-pager-label small{font-size:20px}
+  [data-cm-prev]{grid-area:prev}
+  [data-cm-next]{grid-area:next}
+  .cm-arrow{width:68px;height:68px}
+  .cm-arrow svg{width:28px;height:28px}
+  .cm-js .cm-chips{flex-wrap:wrap;overflow:visible;padding:36px 0 0;border:0;gap:10px}
+  .cm-chip{min-height:46px;padding:0 20px;font-size:18px}
+  .cm-chip:hover:not([aria-selected="true"]){border-color:var(--tinta);color:var(--tinta)}
+  .cm-lista{display:grid;grid-auto-flow:column;grid-template-rows:repeat(5,auto);grid-template-columns:repeat(2,minmax(0,1fr));column-gap:64px}
+  .cm-fila,.cm-js .cm-dec:not([hidden]) .cm-fila:first-child{padding:24px 0;gap:22px;border-top:1px solid var(--linea-fuerte)}
+  .cm-anio{width:96px;font-size:50px}
+  .cm-quien b{font-size:30px}
+  .cm-quien small{font-size:16px}
+  .cm-nota-fila{font-size:14px}
+
+  /* Palmarés: tabla ancha. Puesto · club · años · barra · total */
+  .cm-pal{margin:0}
+  .cm-p{border-top:1px solid var(--linea-fuerte)}
+  .cm-p:last-child{border-bottom:1px solid var(--linea-fuerte)}
+  .cm-p-head{display:grid;grid-template-columns:72px minmax(260px,360px) minmax(0,1fr) 260px 110px;align-items:center;column-gap:36px;min-height:92px;padding:16px 0}
+  .cm-p-head:hover:not(:disabled){background:none}
+  .cm-p.abierto .cm-p-head{background:none}
+  .cm-pos{width:auto;font-size:40px}
+  .cm-chev,.cm-anios-wrap{display:none}
+  .cm-anios-d{display:block;font-size:17px;line-height:1.55;color:var(--tinta-dim);overflow-wrap:anywhere}
+  .cm-p-barra{display:block;height:10px;border-radius:6px;background:var(--crema-2);overflow:hidden}
+  .cm-p-barra i{display:block;height:100%;width:var(--w);border-radius:6px;background:var(--azul);transform-origin:left;animation:cm-barra 1.1s cubic-bezier(.2,.7,.2,1) both}
+  .cm-p:nth-child(n+4) .cm-p-barra i{background:color-mix(in srgb,var(--azul) 55%,var(--crema-2))}
+  .cm-tit{justify-content:flex-end;font-size:46px}
+  .cm-tit i{font-size:28px}
+  .cm-notas{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:64px;font-size:15px}
+}
+@keyframes cm-barra{from{transform:scaleX(0)}}
+@media(prefers-reduced-motion:reduce){.cm-p-barra i{animation:none}}
 </style>
 {% endblock %}
 
