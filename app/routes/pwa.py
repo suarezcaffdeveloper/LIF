@@ -24,8 +24,25 @@ def _color(valor, defecto):
 
 
 def color_tema():
-    """Color de la barra del navegador y fondo del ícono."""
+    """Color de la barra del navegador."""
     return _color(LIGA.fondo, "#0a0e14")
+
+
+def color_icono():
+    """Fondo del ícono y de la pantalla de carga de la app instalada."""
+    return _color(LIGA.icono_fondo, color_tema())
+
+
+def _ruta_icono():
+    return os.path.join(current_app.root_path, "static", LIGA.icono or LIGA.logo)
+
+
+def _version():
+    """Cambia cuando cambia el archivo del ícono: evita que el celular conserve el viejo."""
+    try:
+        return str(int(os.path.getmtime(_ruta_icono())))
+    except OSError:
+        return "0"
 
 
 def _sin_cache(resp):
@@ -36,6 +53,7 @@ def _sin_cache(resp):
 @pwa.route("/manifest.webmanifest")
 def manifest():
     fondo = color_tema()
+    v = _version()
     datos = {
         "name": LIGA.nombre,
         "short_name": LIGA.nombre_corto,
@@ -44,13 +62,13 @@ def manifest():
         "start_url": "/",
         "scope": "/",
         "display": "standalone",
-        "background_color": fondo,
+        "background_color": color_icono(),
         "theme_color": fondo,
         "lang": "es-AR",
         "icons": [
-            {"src": "/pwa/icono/192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
-            {"src": "/pwa/icono/512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
-            {"src": "/pwa/icono/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
+            {"src": "/pwa/icono/192.png?v=" + v, "sizes": "192x192", "type": "image/png", "purpose": "any"},
+            {"src": "/pwa/icono/512.png?v=" + v, "sizes": "512x512", "type": "image/png", "purpose": "any"},
+            {"src": "/pwa/icono/maskable-512.png?v=" + v, "sizes": "512x512", "type": "image/png", "purpose": "maskable"},
         ],
     }
     resp = make_response(jsonify(datos))
@@ -68,21 +86,21 @@ def sw():
 
 
 @lru_cache(maxsize=8)
-def _generar_icono(lado, maskable):
-    """PNG cuadrado con el logo centrado sobre el color de fondo de la liga."""
+def _generar_icono(lado, maskable, version):
+    """PNG cuadrado con el logo centrado, ocupando casi todo el ícono."""
     from PIL import Image
 
-    ruta_logo = os.path.join(current_app.root_path, "static", LIGA.logo)
-    logo = Image.open(ruta_logo).convert("RGBA")
-    # El maskable se recorta (círculo/squircle): el logo debe caber en el 60 % central.
-    # El normal puede usar más superficie.
-    ocupa = 0.60 if maskable else 0.78
+    logo = Image.open(_ruta_icono()).convert("RGBA")
+    # Se recorta el margen transparente para que el logo aproveche todo el espacio.
+    caja_logo = logo.getchannel("A").getbbox()
+    if caja_logo:
+        logo = logo.crop(caja_logo)
+    # El maskable lo recorta Android (círculo/squircle): el logo debe caber en el 80 % central.
+    ocupa = 0.80 if maskable else 0.94
     caja = int(lado * ocupa)
-    # Se ajusta a la caja respetando proporción (thumbnail solo achica; acá también agranda).
     escala = min(caja / logo.width, caja / logo.height)
     logo = logo.resize((round(logo.width * escala), round(logo.height * escala)), Image.LANCZOS)
-    fondo = _color(LIGA.fondo, "#0a0e14")
-    lienzo = Image.new("RGBA", (lado, lado), fondo)
+    lienzo = Image.new("RGBA", (lado, lado), color_icono())
     lienzo.alpha_composite(logo, ((lado - logo.width) // 2, (lado - logo.height) // 2))
     salida = io.BytesIO()
     lienzo.convert("RGB").save(salida, "PNG", optimize=True)
@@ -95,8 +113,8 @@ def icono(nombre):
     base = nombre.replace("maskable-", "", 1)
     if not base.isdigit() or int(base) not in _TAMANOS:
         return Response(status=404)
-    datos = _generar_icono(int(base), maskable)
-    resp = send_file(io.BytesIO(datos), mimetype="image/png", max_age=86400)
+    datos = _generar_icono(int(base), maskable, _version())
+    resp = send_file(io.BytesIO(datos), mimetype="image/png", max_age=3600)
     return resp
 
 

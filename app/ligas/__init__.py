@@ -39,6 +39,9 @@ class Liga:
     logo: str                        # ruta dentro de static/
     url_publica: str
     email_remitente: str
+    # Ícono de la app instalada (PWA): opcional, ruta dentro de static/. Sin valor se usa `logo`.
+    icono: str = ""
+    icono_fondo: str = ""            # fondo del ícono; sin valor se usa `fondo`
     categorias: tuple = field(default_factory=tuple)
     tema: str = "clasico"
     resaltar_letra: int = -1         # índice de la letra de la sigla que va en color de acento (-1: ninguna)
