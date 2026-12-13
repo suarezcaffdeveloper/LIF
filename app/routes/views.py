@@ -10,7 +10,8 @@ from sqlalchemy import func, or_, and_, literal
 from sqlalchemy.orm import joinedload, selectinload
 from app.utils.email_utils import enviar_mail_bienvenida, enviar_mail_jornada, jornada_completa
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
-from app.ligas import LIGA, FORMATO
+from app.ligas import LIGA, FORMATO, HISTORIAL
+from app.ligas import historial_comun
 from app.temas import tema_actual
 from app.utils.cache_paginas import cache_publico
 from datetime import datetime
@@ -187,7 +188,7 @@ def _datos_portada():
 
             pendiente = (
                 Partido.query.filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
-                                     Partido.jugado == False, Partido.fecha_partido >= hoy)
+                                     Partido.jugado == False, Partido.estado != 'en_juego', Partido.fecha_partido >= hoy)
                 .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
                 .order_by(Partido.fecha_partido, Partido.hora_partido)
                 .first()
@@ -263,6 +264,20 @@ def club_plantel(club_id):
 def todas_noticias():
     noticias = Noticia.query.order_by(Noticia.fecha_publicacion.desc()).all()
     return render_template('noticias.html', noticias=noticias)
+
+
+@views.route('/campeones')
+@cache_publico
+def campeones():
+    """Histórico de campeones (por décadas) y palmarés. Solo si la liga cargó su historial."""
+    if HISTORIAL is None:
+        abort(404)
+    return render_template(
+        'campeones.html',
+        decadas=historial_comun.decadas(HISTORIAL.CAMPEONATOS, HISTORIAL.CLUBES),
+        palmares=historial_comun.palmares(HISTORIAL.CAMPEONATOS, HISTORIAL.CLUBES),
+        notas=HISTORIAL.NOTAS,
+    )
 
 
 @views.route('/videos')
@@ -1048,6 +1063,9 @@ def login():
             if rol == "periodista":
                 return redirect(url_for('views.panel_periodista'))
 
+            if rol == "delegado":
+                return redirect(url_for('delegado.panel'))
+
             # Si no es administrador o periodista → va a la página normal
             return redirect(url_for('views.index'))
 
@@ -1095,6 +1113,9 @@ def dashboard():
 
     if role == 'periodista':
         return render_template('panelperiodista.html', usuario=current_user)
+
+    if role == 'delegado':
+        return redirect(url_for('delegado.panel'))
 
     # usuario común
     return render_template('index.html', usuario=current_user)
@@ -1270,6 +1291,122 @@ def baja_periodista(id_usuario):
 @admin_required
 def alta_periodista(id_usuario):
     return _cambiar_estado_periodista(id_usuario, True)
+
+
+# ---------------- DELEGADOS (carga de goles en vivo) ----------------
+def _render_delegados(nombre="", email="", club_id=None, credencial=None):
+    """Alta y listado de delegados. `credencial` = (nombre, email, clave) se muestra UNA vez, sin
+    pasar por la cookie de sesión (por eso no se manda con flash())."""
+    delegados = (
+        Usuario.query
+        .filter(Usuario.rol == 'delegado', Usuario.es_demo.is_(False))
+        .order_by(func.lower(Usuario.nombre_completo), Usuario.id_usuario)
+        .all()
+    )
+    clubes = Club.query.filter(Club.activo.is_(True)).order_by(func.lower(Club.nombre)).all()
+    return render_template(
+        "plantillasAdmin/crear_delegado.html",
+        nombre=nombre, email=email, club_id=club_id, delegados=delegados, clubes=clubes, credencial=credencial,
+    )
+
+
+def _club_activo_o_none(valor):
+    try:
+        club = db.session.get(Club, int(valor))
+    except (TypeError, ValueError):
+        return None
+    return club if club is not None and club.activo else None
+
+
+@views.route('/crear_delegado', methods=['GET', 'POST'])
+@admin_required
+def crear_delegado():
+    if request.method == 'GET':
+        return _render_delegados()
+
+    nombre = " ".join((request.form.get('nombre_completo') or '').split())
+    email = (request.form.get('email') or '').strip()
+    club = _club_activo_o_none(request.form.get('club_id'))
+    club_id = club.id if club else None
+
+    error = _validar_nombre_email(nombre, email)
+    if error:
+        flash(error, "danger")
+        return _render_delegados(nombre, email, club_id)
+    if club is None:
+        flash("Elegí el club del delegado.", "danger")
+        return _render_delegados(nombre, email, club_id)
+    if Usuario.query.filter(func.lower(Usuario.email) == email.lower()).first():
+        flash("El email ya está registrado.", "danger")
+        return _render_delegados(nombre, email, club_id)
+
+    clave = generar_password(10)
+    delegado = Usuario(nombre_completo=nombre, email=email, rol='delegado', club_id=club.id,
+                       debe_cambiar_password=True)  # la clave que ve el admin es temporal
+    delegado.set_password(clave)
+    try:
+        db.session.add(delegado)
+        db.session.commit()
+    except IntegrityError:  # alta simultánea del mismo email
+        db.session.rollback()
+        flash("El email ya está registrado.", "danger")
+        return _render_delegados(nombre, email, club_id)
+
+    flash("Delegado creado. Pasale estos datos: la contraseña no se vuelve a mostrar.", "success")
+    return _render_delegados(credencial=(nombre, email, clave))
+
+
+def _delegado_o_404(id_usuario):
+    d = db.session.get(Usuario, id_usuario)
+    if d is None or (d.rol or "").lower().strip() != "delegado" or d.es_demo:
+        abort(404)
+    return d
+
+
+@views.route('/delegados/<int:id_usuario>/baja', methods=['POST'])
+@admin_required
+def baja_delegado(id_usuario):
+    return _cambiar_estado_delegado(id_usuario, False)
+
+
+@views.route('/delegados/<int:id_usuario>/alta', methods=['POST'])
+@admin_required
+def alta_delegado(id_usuario):
+    return _cambiar_estado_delegado(id_usuario, True)
+
+
+def _cambiar_estado_delegado(id_usuario, activo):
+    d = _delegado_o_404(id_usuario)
+    try:
+        d.activo = activo
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al cambiar el estado del delegado")
+        flash("No se pudo cambiar el estado. Probá de nuevo.", "danger")
+        return redirect(url_for('views.crear_delegado'))
+    nombre = d.nombre_completo or d.email
+    flash(f"«{nombre}» fue dado de alta." if activo else f"«{nombre}» fue dado de baja y ya no puede cargar resultados.", "success")
+    return redirect(url_for('views.crear_delegado'))
+
+
+@views.route('/delegados/<int:id_usuario>/clave', methods=['POST'])
+@admin_required
+def nueva_clave_delegado(id_usuario):
+    """Genera otra contraseña temporal (se olvidó la suya). Se muestra una sola vez."""
+    d = _delegado_o_404(id_usuario)
+    clave = generar_password(10)
+    try:
+        d.set_password(clave)
+        d.debe_cambiar_password = True
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al regenerar la clave del delegado")
+        flash("No se pudo generar la contraseña. Probá de nuevo.", "danger")
+        return redirect(url_for('views.crear_delegado'))
+    flash("Contraseña nueva generada: la anterior ya no sirve.", "success")
+    return _render_delegados(credencial=(d.nombre_completo or d.email, d.email, clave))
 
 
 # ---------------- ADMIN VIEW ----------------
@@ -4052,7 +4189,12 @@ def _sanear_payload_estadisticas(data, tarjetas_como_dict=False):
     return limpio, None
 
 
-def validar_y_guardar_estadisticas(data, categoria):
+def validar_y_guardar_estadisticas(data, categoria, notificar=True, cerrado_por=None):
+    """Valida y guarda el resultado final de un partido de Primera/Reserva.
+
+    `notificar=False` omite capturas para redes y mails de jornada completa (lo usa el cierre
+    del delegado). `cerrado_por` es el id del usuario que cierra, si se quiere dejar registro.
+    """
     data, error = _sanear_payload_estadisticas(data)
     if error:
         return {"success": False, "message": error}, 400
@@ -4209,16 +4351,16 @@ def validar_y_guardar_estadisticas(data, categoria):
                     # Si viene como None, string vacío, etc
                     if pl is None or pv is None:
                         print(f"[ERROR] Penales incompletos: pl={pl}, pv={pv}")
-                        return {"success": False, "message": "Debe cargar los penales para definir el cruce"}, 400
+                        return {"success": False, "message": "Debe cargar los penales para definir el cruce", "requiere_penales": True}, 400
                     try:
                         pl = int(pl)
                         pv = int(pv)
                     except Exception:
                         print(f"[ERROR] Penales mal formateados: pl={pl}, pv={pv}")
-                        return {"success": False, "message": "Penales mal formateados"}, 400
+                        return {"success": False, "message": "Penales mal formateados", "requiere_penales": True}, 400
                     if pl == pv:
                         print(f"[ERROR] Penales empatados: pl={pl}, pv={pv}")
-                        return {"success": False, "message": "Los penales no pueden empatar"}, 400
+                        return {"success": False, "message": "Los penales no pueden empatar", "requiere_penales": True}, 400
                     print(f"[DEBUG] Penales OK: local={pl}, visitante={pv}")
                     partido.penales_local = pl
                     partido.penales_visitante = pv
@@ -4247,16 +4389,16 @@ def validar_y_guardar_estadisticas(data, categoria):
                     pv = None
                 if pl is None or pv is None:
                     print(f"[ERROR] Penales incompletos: pl={pl}, pv={pv}")
-                    return {"success": False, "message": "Debe cargar los penales para definir el partido"}, 400
+                    return {"success": False, "message": "Debe cargar los penales para definir el partido", "requiere_penales": True}, 400
                 try:
                     pl = int(pl)
                     pv = int(pv)
                 except Exception:
                     print(f"[ERROR] Penales mal formateados: pl={pl}, pv={pv}")
-                    return {"success": False, "message": "Penales mal formateados"}, 400
+                    return {"success": False, "message": "Penales mal formateados", "requiere_penales": True}, 400
                 if pl == pv:
                     print(f"[ERROR] Penales empatados: pl={pl}, pv={pv}")
-                    return {"success": False, "message": "Los penales no pueden empatar"}, 400
+                    return {"success": False, "message": "Los penales no pueden empatar", "requiere_penales": True}, 400
                 print(f"[DEBUG] Penales OK: local={pl}, visitante={pv}")
                 partido.penales_local = pl
                 partido.penales_visitante = pv
@@ -4273,6 +4415,7 @@ def validar_y_guardar_estadisticas(data, categoria):
     partido.goles_local = goles_local
     partido.goles_visitante = goles_visitante
     partido.jugado = True
+    partido.cerrado_por = cerrado_por
     db.session.flush()
 
     stats = {}
@@ -4311,6 +4454,9 @@ def validar_y_guardar_estadisticas(data, categoria):
 
         db.session.commit()
         
+        if not notificar:
+            return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
+
         # -------------------- ENVÍO AUTOMÁTICO DE MAIL PARA MAYORES --------------------
         try:
             if jornada_completa(partido.jornada, categoria="Mayores"):

@@ -1,0 +1,42 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Carga en vivo{% endblock %}
+{% block page_title %}Carga en vivo{% endblock %}
+{% block page_sub %}{{ fase }}{% endblock %}
+{% block page_actions %}<a class="ad-btn" href="{{ url_for('delegado.panel') }}">← Cruces</a>{% endblock %}
+
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='delegado/delegado.css') }}">{% endblock %}
+
+{% block content %}
+<div class="dg-pantalla">
+  {% if pestanas|length > 1 %}
+  <nav class="ad-tabs dg-tabs" aria-label="Categorías del cruce">
+    {% for t in pestanas %}
+      <a class="ad-tab{% if t.activa %} is-activo{% endif %}" href="{{ url_for('delegado.pantalla_partido', partido_id=t.id) }}"{% if t.activa %} aria-current="page"{% endif %}>
+        {{ t.categoria }}{% if t.estado == 'en_juego' %} <span class="dg-pto" title="En juego"></span>{% elif t.estado == 'finalizado' %} ✓{% endif %}
+      </a>
+    {% endfor %}
+  </nav>
+  {% endif %}
+
+  <div id="dg-app" data-partido="{{ partido_id }}"
+       data-url-estado="{{ url_for('delegado.api_estado', partido_id=partido_id) }}"
+       data-url-panel="{{ url_for('delegado.panel') }}">
+    <p class="dg-vacio">Cargando partido…</p>
+  </div>
+</div>
+
+<div id="dg-sheet" class="dg-sheet" hidden>
+  <div class="dg-sheet-fondo" data-cerrar></div>
+  <div class="dg-sheet-caja" role="dialog" aria-modal="true" aria-labelledby="dg-sheet-titulo">
+    <div class="dg-sheet-cab">
+      <h2 id="dg-sheet-titulo"></h2>
+      <button type="button" class="dg-x" data-cerrar aria-label="Cerrar">✕</button>
+    </div>
+    <div id="dg-sheet-cuerpo"></div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='delegado/delegado.js') }}"></script>
+{% endblock %}

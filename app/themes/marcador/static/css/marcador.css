@@ -242,8 +242,9 @@ tr.q td:first-child{box-shadow:inset 3px 0 var(--led);color:var(--led)}
 .cruce span:last-child{text-align:right}
 .forma{display:flex;gap:4px;justify-content:center}
 .forma i{width:8px;height:8px;border-radius:2px;background:var(--ink-700)}
-.forma i.G{background:var(--led);box-shadow:0 0 8px var(--glow)}
-.forma i.P{background:var(--live)}
+.forma i.G{background:#22c55e}
+.forma i.E{background:#facc15}
+.forma i.P{background:#ef4444}
 .jornadas{margin-bottom:20px}
 .ronda{margin:18px 4px 8px;font:500 13px var(--mono);color:var(--led)}
 .goleadores-mini{display:block;margin-top:3px;font:400 12px var(--mono);color:var(--dim)}

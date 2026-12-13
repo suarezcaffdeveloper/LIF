@@ -1,0 +1,126 @@
+{#- Histórico de campeones por décadas + palmarés. Sin estilos propios de tema: cada tema define las clases .cm-* con sus variables.
+    Sin JavaScript se ven todas las décadas; con JavaScript se muestra una por vez con flechas, chips y deslizamiento. -#}
+<div class="cm" data-cm>
+  <section class="cm-card" aria-labelledby="cm-h-hist">
+    <header class="cm-head">
+      <h2 id="cm-h-hist">Histórico de campeones</h2>
+    </header>
+
+    <div class="cm-pager" role="group" aria-label="Cambiar de década">
+      <button type="button" class="cm-arrow" data-cm-prev aria-label="Década anterior">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>
+      </button>
+      <div class="cm-pager-label" aria-live="polite">
+        <b data-cm-titulo>{{ decadas[0].decada }}s</b>
+        <small data-cm-rango>{{ decadas[0].desde }} – {{ decadas[0].hasta }}</small>
+      </div>
+      <button type="button" class="cm-arrow" data-cm-next aria-label="Década siguiente">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg>
+      </button>
+    </div>
+
+    <div class="cm-chips" role="tablist" aria-label="Décadas" data-cm-chips>
+      {% for d in decadas|reverse %}
+      <button type="button" role="tab" class="cm-chip" data-cm-ir="{{ loop.revindex0 }}" aria-selected="{{ 'true' if loop.last else 'false' }}">{{ d.decada }}s</button>
+      {% endfor %}
+    </div>
+
+    <div class="cm-decs" data-cm-decs>
+      {% for d in decadas %}
+      <div class="cm-dec" data-cm-dec="{{ loop.index0 }}" data-titulo="{{ d.decada }}s" data-rango="{{ d.desde }} – {{ d.hasta }}" aria-label="Campeones de los {{ d.decada }}">
+        <ol class="cm-lista">
+          {% for f in d.filas %}
+          <li class="cm-fila{{ ' cm-nd' if not f.disputado }}">
+            <span class="cm-anio">{{ f.anio }}</span>
+            <div class="cm-quienes">
+              {% if f.disputado %}
+                {% for club, torneo in f.campeones %}
+                <div class="cm-quien">
+                  <b>{{ club.nombre }}</b>
+                  <small>{{ club.localidad }}{% if torneo %} · <em>{{ torneo }}</em>{% endif %}</small>
+                </div>
+                {% endfor %}
+                {% if f.nota %}<p class="cm-nota-fila">{{ f.nota }}</p>{% endif %}
+              {% else %}
+                <div class="cm-quien"><b>No se disputó</b></div>
+              {% endif %}
+            </div>
+          </li>
+          {% endfor %}
+        </ol>
+      </div>
+      {% endfor %}
+    </div>
+  </section>
+
+  <section class="cm-card" aria-labelledby="cm-h-pal" id="palmares">
+    <header class="cm-head">
+      <h2 id="cm-h-pal">Palmarés</h2>
+      <p>Títulos de Primera División por club. Tocá un club para ver los años.</p>
+    </header>
+    <ol class="cm-pal">
+      {% for f in palmares %}
+      <li>
+        <details class="cm-det">
+          <summary>
+            <span class="cm-pos">{{ f.puesto }}</span>
+            <span class="cm-quien"><b>{{ f.club.nombre }}</b><small>{{ f.club.localidad }}</small></span>
+            <span class="cm-tit" aria-label="{{ f.titulos }} título{{ '' if f.titulos == 1 else 's' }}"><i aria-hidden="true">★</i> {{ f.titulos }}</span>
+          </summary>
+          <p class="cm-anios">{{ f.anios|join(' · ') }}</p>
+        </details>
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+
+  {% if notas %}
+  <ul class="cm-notas">
+    {% for n in notas %}<li>{{ n }}</li>{% endfor %}
+  </ul>
+  {% endif %}
+</div>
+
+<script>
+(function () {
+  var raiz = document.querySelector('[data-cm]');
+  if (!raiz) return;
+  var decs = raiz.querySelectorAll('[data-cm-dec]');
+  if (decs.length < 2) return;
+  var prev = raiz.querySelector('[data-cm-prev]'), next = raiz.querySelector('[data-cm-next]');
+  var titulo = raiz.querySelector('[data-cm-titulo]'), rango = raiz.querySelector('[data-cm-rango]');
+  var chips = raiz.querySelectorAll('[data-cm-ir]');
+  var caja = raiz.querySelector('[data-cm-decs]');
+  var actual = 0;                                   // 0 = la década más reciente
+  raiz.classList.add('cm-js');
+
+  function ir(i) {
+    actual = Math.max(0, Math.min(decs.length - 1, i));
+    decs.forEach(function (d, k) { d.hidden = k !== actual; });
+    var d = decs[actual];
+    titulo.textContent = d.dataset.titulo; rango.textContent = d.dataset.rango;
+    prev.disabled = actual === decs.length - 1;     // anterior = más antigua
+    next.disabled = actual === 0;
+    chips.forEach(function (c) {
+      var on = Number(c.dataset.cmIr) === actual;
+      c.setAttribute('aria-selected', on ? 'true' : 'false');
+      if (on && c.scrollIntoView) { var p = c.parentNode; p.scrollLeft = c.offsetLeft - (p.clientWidth - c.offsetWidth) / 2; }
+    });
+  }
+  prev.addEventListener('click', function () { ir(actual + 1); });
+  next.addEventListener('click', function () { ir(actual - 1); });
+  chips.forEach(function (c) { c.addEventListener('click', function () { ir(Number(c.dataset.cmIr)); }); });
+
+  // Deslizar con el dedo: a la derecha = década anterior, a la izquierda = siguiente.
+  var x0 = null, y0 = null;
+  caja.addEventListener('touchstart', function (e) { x0 = e.touches[0].clientX; y0 = e.touches[0].clientY; }, { passive: true });
+  caja.addEventListener('touchend', function (e) {
+    if (x0 === null) return;
+    var dx = e.changedTouches[0].clientX - x0, dy = e.changedTouches[0].clientY - y0;
+    x0 = null;
+    if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) ir(actual + (dx > 0 ? 1 : -1));
+  }, { passive: true });
+
+  ir(0);
+})();
+</script>

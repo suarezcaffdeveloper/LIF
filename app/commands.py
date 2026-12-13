@@ -259,30 +259,17 @@ def _seed_demo_data():
                     ))
         db.session.flush()
 
-    # Noticias y videos de ejemplo (los videos son películas abiertas de Blender, de uso libre).
-    noticias = [
-        ("El puntero ganó el clásico y sigue arriba", "Primera", "puntero-gano-el-clasico",
-         "<p>Con un gol sobre el final, el líder venció 2 a 1 y estiró a tres puntos su ventaja en la cima de la tabla.</p>"
-         "<p>El próximo fin de semana visita a uno de los cuatro equipos que lo siguen.</p>"),
-        ("La Sexta ya tiene a sus cuatro semifinalistas", "Inferiores", "sexta-ya-tiene-semifinalistas",
-         "Se definieron los cuatro clasificados y los cruces arrancan el fin de semana."),
-        ("Nuevo horario para la Reserva desde la próxima fecha", "Institucional", "nuevo-horario-reserva",
-         "Desde la próxima fecha, los partidos de Reserva se juegan una hora antes que los de Primera."),
-    ]
-    for pos, (titulo, categoria, slug_noticia, contenido) in enumerate(noticias):
+    # Noticias (ficticias, con fotos reales de fútbol amateur) y videos de ESPN Fans.
+    from app.ligas.demo.noticias import NOTICIAS, VIDEOS
+    for pos, (titulo, categoria, slug_noticia, imagen, contenido) in enumerate(NOTICIAS):
         db.session.add(Noticia(
             titulo=titulo, contenido=contenido, categoria=categoria, slug=slug_noticia,
-            id_autor=periodista_demo.id_usuario,
+            imagen_url=imagen, id_autor=periodista_demo.id_usuario,
             fecha_publicacion=datetime.utcnow() - timedelta(days=pos * 2 + 1),
         ))
-    videos = [
-        ("Resumen de la fecha 4", "https://www.youtube.com/watch?v=aqz-KE-bpKQ"),
-        ("Los mejores goles del mes", "https://www.youtube.com/watch?v=eRsGyueVLvQ"),
-        ("Entrevista al capitán del puntero", "https://www.youtube.com/watch?v=R6MlUcmOul8"),
-    ]
-    for pos, (titulo, url) in enumerate(videos):
+    for pos, (titulo, url, descripcion) in enumerate(VIDEOS):
         db.session.add(Video(
-            titulo_video=titulo, url=url, descripcion="Video de muestra para el entorno demo.",
+            titulo_video=titulo, url=url, descripcion=descripcion,
             id_autor=periodista_demo.id_usuario, jornada_jugada=4,
             fecha_subida=datetime.utcnow() - timedelta(days=pos * 3 + 1),
         ))

@@ -45,6 +45,8 @@ def _destino_por_rol():
         return url_for("views.adminview")
     if rol == "periodista":
         return url_for("views.panel_periodista")
+    if rol == "delegado":
+        return url_for("delegado.panel")
     return url_for("views.index")
 
 

@@ -228,7 +228,7 @@ section.s{padding:clamp(64px,9vw,120px) 0;scroll-margin-top:24px}
 .ttab td.pts{font-weight:900;font-stretch:112%;font-size:22px;letter-spacing:-.05em;color:var(--text)}
 .form{display:flex;gap:4px;justify-content:center}
 .form i{width:9px;height:9px;border-radius:50%;background:var(--mist)}
-.form i.G{background:var(--pitch-400)}.form i.P{background:var(--flare)}
+.form i.G{background:#22c55e}.form i.E{background:#facc15}.form i.P{background:#ef4444}
 .ttab-wrap{overflow-x:auto}
 @media(max-width:700px){.ttab .hm{display:none}}
 

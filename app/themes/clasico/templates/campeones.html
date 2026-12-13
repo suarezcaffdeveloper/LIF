@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+{% block title %}Campeones y palmarés{% endblock %}
+
+{% block extra_styles %}
+<style>
+    /* Campeones y palmarés (tema base). Mobile primero; usa las variables de la liga. */
+    .cp-page{max-width:720px;margin:0 auto;padding:40px 16px 80px}
+    .cp-eyebrow{font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--verde);margin-bottom:10px}
+    .cp-title{font-family:'Barlow Condensed',sans-serif;font-size:clamp(2rem,8vw,3.2rem);font-weight:900;text-transform:uppercase;letter-spacing:.02em;color:#fff;line-height:1;margin:0 0 8px}
+    .cp-title span{color:var(--verde)}
+    .cp-sub{margin:0 0 24px;color:var(--texto-dim)}
+
+    .cm{display:grid;gap:20px}
+    .cm-card{background:var(--panel);border:1px solid var(--borde);border-radius:14px;overflow:hidden}
+    .cm-head{padding:18px 18px 4px}
+    .cm-head h2{margin:0;font-family:'Barlow Condensed',sans-serif;font-size:1.7rem;font-weight:800;text-transform:uppercase;letter-spacing:.03em;color:#fff}
+    .cm-head p{margin:6px 0 0;font-size:.9rem;color:var(--texto-dim)}
+
+    .cm-pager{display:none;align-items:center;justify-content:space-between;gap:8px;padding:12px 12px 4px}
+    .cm-js .cm-pager{display:flex}
+    .cm-arrow{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;border:1px solid var(--borde);background:var(--panel-2);color:var(--texto);cursor:pointer;transition:background .2s,color .2s}
+    .cm-arrow svg{width:22px;height:22px}
+    .cm-arrow:hover:not(:disabled){background:var(--verde);color:#000}
+    .cm-arrow:disabled{opacity:.3;cursor:default}
+    .cm-pager-label{text-align:center;display:flex;flex-direction:column;gap:2px}
+    .cm-pager-label b{font-family:'Barlow Condensed',sans-serif;font-size:2.3rem;font-weight:800;line-height:1;color:#fff}
+    .cm-pager-label small{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:.85rem;letter-spacing:.14em;text-transform:uppercase;color:var(--texto-dim)}
+
+    .cm-chips{display:none;gap:8px;overflow-x:auto;padding:10px 16px 14px;scrollbar-width:none;border-bottom:1px solid var(--borde)}
+    .cm-chips::-webkit-scrollbar{display:none}
+    .cm-js .cm-chips{display:flex}
+    .cm-chip{flex:none;min-height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--borde);background:none;color:var(--texto-dim);font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:.95rem;letter-spacing:.08em;cursor:pointer}
+    .cm-chip[aria-selected="true"]{background:var(--verde);border-color:var(--verde);color:#000}
+
+    .cm-lista,.cm-pal{list-style:none;margin:0;padding:0}
+    .cm-fila{display:flex;gap:16px;align-items:flex-start;padding:14px 18px;border-top:1px solid var(--borde)}
+    .cm-anio{flex:none;width:56px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.7rem;line-height:1.05;color:var(--verde)}
+    .cm-quienes{flex:1;min-width:0;display:grid;gap:8px}
+    .cm-quien{display:flex;flex-direction:column;gap:1px;min-width:0}
+    .cm-quien b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:1.3rem;line-height:1.1;text-transform:uppercase;color:#fff;overflow-wrap:anywhere}
+    .cm-quien small{font-size:.88rem;color:var(--texto-dim)}
+    .cm-quien em{font-style:normal;font-weight:600;color:var(--verde)}
+    .cm-nota-fila{margin:0;font-size:.8rem;color:var(--texto-dim)}
+    .cm-nd .cm-anio,.cm-nd .cm-quien b{color:var(--texto-dim);font-weight:600}
+
+    .cm-pal{margin-top:8px}
+    .cm-pal>li{border-top:1px solid var(--borde)}
+    .cm-det summary{display:flex;align-items:center;gap:14px;min-height:64px;padding:10px 18px;cursor:pointer;list-style:none}
+    .cm-det summary::-webkit-details-marker{display:none}
+    .cm-pos{flex:none;width:30px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.5rem;color:var(--texto-dim)}
+    .cm-pal>li:nth-child(-n+3) .cm-pos{color:var(--verde)}
+    .cm-det .cm-quien{flex:1}
+    .cm-tit{flex:none;display:inline-flex;align-items:center;gap:6px;font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:1.7rem;line-height:1;color:#fff}
+    .cm-tit i{font-style:normal;font-size:1.2rem;color:var(--verde)}
+    .cm-det[open] summary,.cm-det[open] .cm-anios{background:var(--panel-2)}
+    .cm-anios{margin:0;padding:12px 18px 16px 62px;font-size:.92rem;line-height:1.6;color:var(--texto-dim)}
+
+    .cm-notas{list-style:none;margin:0;padding:0 4px;display:grid;gap:8px;font-size:.8rem;line-height:1.5;color:var(--texto-dim)}
+    .cm-notas li{padding-left:14px;position:relative}
+    .cm-notas li::before{content:"";position:absolute;left:0;top:.6em;width:5px;height:5px;border-radius:50%;background:var(--verde)}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="cp-page">
+    <div class="cp-eyebrow">Historia</div>
+    <h1 class="cp-title">Campeones y <span>palmarés</span></h1>
+    <p class="cp-sub">Todos los campeones de Primera División y los títulos de cada club.</p>
+    {% include "_campeones_panel.html" %}
+</div>
+{% endblock %}

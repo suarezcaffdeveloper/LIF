@@ -253,7 +253,7 @@ tr.q td.pos{background:var(--resalte)}
 .cruce span:last-child{text-align:right}
 .forma{display:flex;gap:4px;justify-content:center}
 .forma i{width:10px;height:10px;border:1.5px solid var(--tinta);border-radius:2px}
-.forma i.G{background:var(--tinta)}.forma i.P{background:var(--tiza);border-color:var(--tiza)}
+.forma i.G{background:#22c55e;border-color:#22c55e}.forma i.E{background:#facc15;border-color:#facc15}.forma i.P{background:#ef4444;border-color:#ef4444}
 .jornadas{margin-bottom:0}
 .ronda{padding:14px 20px 0 0;font:600 19px var(--mano);color:var(--tiza);height:64px;display:flex;align-items:flex-end;padding-bottom:10px}
 .quien{display:flex;flex-direction:column;min-width:0}

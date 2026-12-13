@@ -187,7 +187,7 @@ section.s{padding:clamp(70px,9vw,120px) 0;scroll-margin-top:30px}
 .standings-full .st-row{grid-template-columns:44px minmax(180px,1fr) 44px 40px 40px 40px 44px 44px 52px 60px 90px;min-width:780px}
 .form{display:flex;gap:4px;justify-content:center}
 .form i{width:8px;height:8px;border-radius:50%;background:var(--line-strong)}
-.form i.G{background:var(--neon)}.form i.P{background:var(--live)}.form i.E{background:var(--text-dim)}
+.form i.G{background:#22c55e}.form i.E{background:#facc15}.form i.P{background:#ef4444}
 @media(max-width:700px){.standings-full .hm{display:none}.standings-full .st-row{grid-template-columns:44px minmax(160px,1fr) 44px 52px 60px;min-width:0}}
 
 /* ───────── Goleadores (inicio) ───────── */

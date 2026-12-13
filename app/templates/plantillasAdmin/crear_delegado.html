@@ -1,0 +1,106 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Delegados{% endblock %}
+{% block page_title %}Delegados{% endblock %}
+{% block page_sub %}Cuentas de los delegados de cada club: entran desde el celular y solo ven el panel para cargar goles en vivo.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .de-clave { font: 600 1.4rem/1.2 ui-monospace, Consolas, monospace; letter-spacing: .06em; padding: 10px 14px; background: var(--surface-2);
+    border-radius: 10px; display: inline-block; user-select: all; overflow-wrap: anywhere; }
+  .de-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .de-baja td { opacity: .62; }
+  .de-baja td.de-acciones-td { opacity: 1; }
+  .de-titulo { font-size: 1.05rem; font-weight: 700; margin: 28px 0 14px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if credencial %}
+<div class="ad-card" role="status">
+  <div class="ad-card-head"><h2>Datos de acceso de {{ credencial[0] }}</h2></div>
+  <p>Pasáselos ahora (por WhatsApp, por ejemplo). <strong>La contraseña no se vuelve a mostrar</strong>; en su primer ingreso va a tener que elegir una propia.</p>
+  <p>Email: <strong>{{ credencial[1] }}</strong></p>
+  <p>Contraseña temporal: <span class="de-clave">{{ credencial[2] }}</span></p>
+</div>
+{% endif %}
+
+<div class="ad-card">
+  <form class="ad-form" action="{{ url_for('views.crear_delegado') }}" method="POST" autocomplete="off">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+    <div class="ad-field">
+      <label for="nombre_completo">Nombre completo</label>
+      <input type="text" id="nombre_completo" name="nombre_completo" value="{{ nombre or '' }}" placeholder="Ej: Juan García" required>
+    </div>
+    <div class="ad-field">
+      <label for="email">Correo electrónico</label>
+      <input type="email" id="email" name="email" value="{{ email or '' }}" placeholder="correo@ejemplo.com" required>
+      <p class="ad-hint">Es con lo que entra. No se le manda ningún mail: la contraseña te aparece acá.</p>
+    </div>
+    <div class="ad-field">
+      <label for="club_id">Club</label>
+      <select id="club_id" name="club_id" required>
+        <option value="">Elegí un club…</option>
+        {% for c in clubes %}<option value="{{ c.id }}" {{ 'selected' if club_id == c.id }}>{{ c.nombre }}</option>{% endfor %}
+      </select>
+    </div>
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario">Crear delegado</button>
+    </div>
+  </form>
+</div>
+
+<h2 class="de-titulo">Delegados cargados</h2>
+{% if delegados %}
+<div class="ad-tabla-wrap">
+  <table class="ad-tabla">
+    <thead><tr><th>Nombre</th><th>Email</th><th>Club</th><th>Estado</th><th></th></tr></thead>
+    <tbody>
+      {% for d in delegados %}
+      <tr class="{{ '' if d.activo else 'de-baja' }}">
+        <td><strong>{{ d.nombre_completo or '—' }}</strong></td>
+        <td style="overflow-wrap:anywhere">{{ d.email }}</td>
+        <td>{{ d.club.nombre if d.club else '—' }}</td>
+        <td>{% if d.activo %}<span class="ad-badge ad-badge-ok">Activo</span>{% else %}<span class="ad-badge ad-badge-danger">De baja</span>{% endif %}</td>
+        <td class="de-acciones-td">
+          <div class="de-acciones">
+            <form method="POST" class="js-confirmar" action="{{ url_for('views.nueva_clave_delegado', id_usuario=d.id_usuario) }}"
+                  data-titulo="¿Generar una contraseña nueva?" data-nombre="{{ d.nombre_completo or d.email }}"
+                  data-texto="La contraseña actual de «{{ d.nombre_completo or d.email }}» deja de funcionar y vas a ver una nueva para pasársela." data-aceptar="Generar">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              <button type="submit" class="ad-btn ad-btn-sm">Nueva contraseña</button>
+            </form>
+            <form method="POST" class="js-confirmar" action="{{ url_for('views.baja_delegado' if d.activo else 'views.alta_delegado', id_usuario=d.id_usuario) }}"
+                  data-titulo="{{ '¿Dar de baja a este delegado?' if d.activo else '¿Dar de alta a este delegado?' }}"
+                  data-texto="{{ '«' ~ (d.nombre_completo or d.email) ~ '» ya no va a poder iniciar sesión ni cargar goles. Lo que cargó se conserva.' if d.activo else '«' ~ (d.nombre_completo or d.email) ~ '» va a poder volver a cargar goles.' }}"
+                  data-aceptar="{{ 'Dar de baja' if d.activo else 'Dar de alta' }}" data-peligro="{{ '1' if d.activo else '' }}">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+              {% if d.activo %}<button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Dar de baja</button>
+              {% else %}<button type="submit" class="ad-btn ad-btn-sm ad-btn-primario">Dar de alta</button>{% endif %}
+            </form>
+          </div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="ad-vacio"><strong>Todavía no hay delegados</strong>Creá el primero con el formulario de arriba.</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  document.querySelectorAll('.js-confirmar').forEach(function (f) {
+    f.addEventListener('submit', function (e) {
+      if (f.dataset.confirmado === '1') return;
+      e.preventDefault();
+      window.ElTablonAdmin.confirmar({
+        titulo: f.dataset.titulo, texto: f.dataset.texto, aceptar: f.dataset.aceptar, peligro: !!f.dataset.peligro
+      }).then(function (ok) { if (ok) { f.dataset.confirmado = '1'; f.submit(); } });
+    });
+  });
+})();
+</script>
+{% endblock %}

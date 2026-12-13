@@ -61,6 +61,8 @@
     <div class="it"><a href="{{ url_for('views.adminview') }}" aria-label="Panel de administración"><svg viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6z"/></svg></a><div class="fly"><b>Panel de administración</b></div></div>
     {% elif current_user.rol == 'periodista' %}
     <div class="it"><a href="{{ url_for('views.panel_periodista') }}" aria-label="Panel de periodista"><svg viewBox="0 0 24 24"><path d="M4 20l4-1 11-11-3-3L5 16z"/></svg></a><div class="fly"><b>Panel de periodista</b></div></div>
+    {% elif current_user.rol == 'delegado' %}
+    <div class="it"><a href="{{ url_for('delegado.panel') }}" aria-label="Panel de delegado"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></a><div class="fly"><b>Panel de delegado</b></div></div>
     {% endif %}
     <div class="it"><a href="{{ url_for('views.logout') }}" aria-label="Salir"><svg viewBox="0 0 24 24"><path d="M15 4h4a1 1 0 011 1v14a1 1 0 01-1 1h-4M10 8l-4 4 4 4M6 12h11"/></svg></a><div class="fly"><b>Salir</b></div></div>
     {% else %}
@@ -73,6 +75,7 @@
 <header class="mtop">
   <a href="{{ url_for('views.index') }}" class="mlogo"><img src="{{ url_for('static', filename=liga.logo) }}" alt=""><b>{{ liga.nombre_corto }}</b></a>
   {% if current_user.is_authenticated %}
+    {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}" class="mbtn">Panel</a>{% endif %}
     <a href="{{ url_for('views.logout') }}" class="mbtn">Salir</a>
   {% else %}
     <a href="{{ url_for('views.login') }}" class="mbtn">Ingresar</a>

@@ -47,6 +47,7 @@
       {% if current_user.is_authenticated %}
         {% if current_user.rol == 'administrador' %}<a href="{{ url_for('views.adminview') }}" class="btn btn-mini">Panel admin</a>{% endif %}
         {% if current_user.rol == 'periodista' %}<a href="{{ url_for('views.panel_periodista') }}" class="btn btn-mini">Panel periodista</a>{% endif %}
+        {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}" class="btn btn-mini">Panel delegado</a>{% endif %}
         <a href="{{ url_for('views.logout') }}" class="btn btn-mini btn-tiza">Salir</a>
       {% else %}
         <a href="{{ url_for('views.login') }}" class="btn btn-mini btn-tiza">Ingresar</a>
@@ -65,6 +66,7 @@
   <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}">Goleadores</a>
   <a href="{{ url_for('views.todas_noticias') }}">Noticias</a>
   <a href="{{ url_for('views.todos_videos') }}">Videos</a>
+  {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}">Panel delegado</a>{% endif %}
   {% if current_user.is_authenticated %}<a href="{{ url_for('views.logout') }}">Salir</a>{% else %}<a href="{{ url_for('views.login') }}">Ingresar</a>{% endif %}
 </aside>
 

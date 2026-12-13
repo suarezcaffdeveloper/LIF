@@ -66,6 +66,7 @@
       {% if current_user.is_authenticated %}
         {% if current_user.rol == 'administrador' %}<a href="{{ url_for('views.adminview') }}" class="cta cta-alt">Panel admin</a>{% endif %}
         {% if current_user.rol == 'periodista' %}<a href="{{ url_for('views.panel_periodista') }}" class="cta cta-alt">Panel periodista</a>{% endif %}
+        {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}" class="cta cta-alt">Panel delegado</a>{% endif %}
         <a href="{{ url_for('views.logout') }}" class="cta">Salir</a>
       {% else %}
         <a href="{{ url_for('views.login') }}" class="cta">Ingresar</a>
@@ -98,6 +99,7 @@
       <a href="{{ url_for('views.tabla_posiciones', categoria=primera.parametro_url) }}">Posiciones</a>
       <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}">Goleadores</a>
       <a href="{{ url_for('views.todos_videos') }}">Videos</a>
+      {% if url_campeones %}<a href="{{ url_for('views.campeones') }}">Campeones</a>{% endif %}
     </nav>
   </div>
   <div class="wrap foot-bot">

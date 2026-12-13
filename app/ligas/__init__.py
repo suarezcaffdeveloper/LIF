@@ -115,4 +115,17 @@ def _cargar():
     return liga, formato
 
 
+def _cargar_historial():
+    """Historial de campeones de la liga activa, o None si no tiene (es opcional)."""
+    slug = os.environ.get("LIGA", "lif").strip().lower()
+    nombre = f"app.ligas.{slug}.historial"
+    try:
+        return importlib.import_module(nombre)
+    except ModuleNotFoundError as e:
+        if e.name == nombre:
+            return None
+        raise
+
+
 LIGA, FORMATO = _cargar()
+HISTORIAL = _cargar_historial()

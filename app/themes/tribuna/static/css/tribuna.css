@@ -205,9 +205,9 @@ img{max-width:100%;height:auto;display:block}
 .st-foot i{width:14px;height:14px;border-radius:4px;background:var(--azul);flex:none}
 .form{display:flex;gap:4px;justify-content:center}
 .form i{width:19px;height:19px;border-radius:6px;font-style:normal;font-size:10.5px;font-weight:800;display:grid;place-items:center;color:#fff}
-.form .G{background:var(--verde)}
-.form .E{background:var(--tinta-faint)}
-.form .P{background:var(--rojo)}
+.form .G{background:#22c55e}
+.form .E{background:#facc15;color:#422006}
+.form .P{background:#ef4444}
 
 /* ───────── Goleadores ───────── */
 .scorers{display:grid;gap:10px}

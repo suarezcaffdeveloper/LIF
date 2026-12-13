@@ -1,6 +1,6 @@
 from ..database.db import db
 from werkzeug.security import generate_password_hash, check_password_hash
-from sqlalchemy import CheckConstraint, UniqueConstraint, Index, func
+from sqlalchemy import CheckConstraint, UniqueConstraint, Index, event, func
 import datetime
 
 class Club(db.Model):
@@ -169,6 +169,14 @@ class Partido(db.Model):
     penales_visitante = db.Column(db.Integer, nullable=True)
     definido_por_penales = db.Column(db.Boolean, default=False, nullable=False)
 
+    # Ciclo de vida para la carga en vivo: programado -> en_juego -> finalizado.
+    # `jugado` sigue siendo la fuente de verdad de "ya tiene resultado" (tablas, fixture,
+    # playoffs); pasa a True solo al finalizar y, al hacerlo, `estado` pasa a 'finalizado'
+    # (ver el listener al final del archivo).
+    estado = db.Column(db.String(15), nullable=False, default='programado', server_default='programado')
+    inicio_real = db.Column(db.DateTime, nullable=True)
+    cerrado_por = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
+
     equipo_local = db.relationship(
         'Equipo',
         foreign_keys=[equipo_local_id],
@@ -232,7 +240,10 @@ class Usuario(db.Model):
     # True = tiene una contraseña temporal (alta de periodista): debe elegir una propia
     # en el primer ingreso (ver app/routes/cuenta.py).
     debe_cambiar_password = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Club del delegado (solo informativo: no restringe qué partidos puede cargar).
+    club_id = db.Column(db.Integer, db.ForeignKey('club.id'), nullable=True)
 
+    club = db.relationship('Club', foreign_keys=[club_id], lazy='select')
     noticias = db.relationship('Noticia', back_populates='autor', lazy='select', cascade='all, delete-orphan')
     videos = db.relationship('Video', back_populates='autor', lazy='select', cascade='all, delete-orphan')
 
@@ -359,6 +370,47 @@ class CapturaJornada(db.Model):
         return f"<CapturaJornada {self.categoria} J{self.jornada} {self.tipo}>"
 
 
+class EventoPartido(db.Model):
+    """Gol (o gol en contra) cargado en vivo por un delegado, antes de cerrar el partido.
+
+    El marcador en vivo sale de contar estos eventos (no anulados). Al finalizar, se vuelcan
+    a Partido.goles_* y EstadoJugadorPartido con la misma validación del panel admin.
+    Anular un evento es un borrado lógico (queda el rastro de quién cargó y quién anuló).
+    """
+    __tablename__ = 'evento_partido'
+
+    id = db.Column(db.Integer, primary_key=True)
+    partido_id = db.Column(db.Integer, db.ForeignKey('partido.id'), nullable=False)
+    tipo = db.Column(db.String(15), nullable=False)  # 'gol' | 'gol_contra'
+    # Equipo al que SUMA el gol (en un gol en contra, el rival de quien lo hizo).
+    equipo_id = db.Column(db.Integer, db.ForeignKey('equipo.id'), nullable=False)
+    # Autor del gol; en un gol en contra es un jugador del equipo rival de equipo_id.
+    # NULL = "sin identificar" (hay que completarlo antes de finalizar un 'gol').
+    jugador_id = db.Column(db.Integer, db.ForeignKey('jugador.numero_carnet'), nullable=True)
+    minuto = db.Column(db.Integer, nullable=True)
+    anulado = db.Column(db.Boolean, nullable=False, default=False, server_default=db.false())
+    # Identificador que genera el celular por toque: un reintento tras un corte de señal
+    # no duplica el gol.
+    token = db.Column(db.String(64), nullable=True, unique=True)
+    creado_por = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
+    creado_en = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
+    anulado_por = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
+    anulado_en = db.Column(db.DateTime, nullable=True)
+
+    partido = db.relationship('Partido', backref=db.backref('eventos', lazy='select'))
+    jugador = db.relationship('Jugador', lazy='joined')
+
+    def __repr__(self):
+        return f"<EventoPartido {self.id} P{self.partido_id} {self.tipo} E{self.equipo_id}>"
+
+
+@event.listens_for(Partido.jugado, 'set')
+def _partido_jugado_finaliza(target, value, oldvalue, initiator):
+    """Cualquier camino que marque un partido como jugado (admin, inferiores, delegado) lo deja finalizado."""
+    if value:
+        target.estado = 'finalizado'
+
+
 # ---------------------------
 # INDEXES UTILES
 # ---------------------------
@@ -375,3 +427,6 @@ Index('ix_jugador_club', Jugador.club_id)
 Index('ix_jugador_equipo_equipo', JugadorEquipo.equipo_id)
 Index('ix_noticia_fecha', Noticia.fecha_publicacion)
 Index('ix_video_fecha', Video.fecha_subida)
+
+Index('ix_evento_partido_partido', EventoPartido.partido_id)
+Index('ix_partido_estado', Partido.estado)

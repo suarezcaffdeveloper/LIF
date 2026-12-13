@@ -14,11 +14,12 @@
   Cómo se arma una pantalla nueva: ver app/templates/admin/README.md
 -#}
 {% set es_admin = current_user.is_authenticated and current_user.rol == 'administrador' %}
+{% set es_delegado = current_user.is_authenticated and current_user.rol == 'delegado' %}
 {% set ep = request.endpoint or '' %}
 <html lang="es" data-tema="{{ tema_admin }}">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="robots" content="noindex, nofollow">
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script>
@@ -102,7 +103,7 @@
   {# ── Barra lateral ── #}
   <aside class="ad-side" id="ad-side" aria-label="Menú del panel">
     <div class="ad-side-head">
-      <a class="ad-brand" href="{{ url_for('views.adminview' if es_admin else 'views.panel_periodista') }}" aria-label="Inicio del panel">
+      <a class="ad-brand" href="{{ url_for('views.adminview' if es_admin else ('delegado.panel' if es_delegado else 'views.panel_periodista')) }}" aria-label="Inicio del panel">
         <span class="ad-brand-mark" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 3v18M5 4.5h13l-3 4.2 3 4.3H5"/></svg></span>
         <span class="ad-brand-name">{{ producto }}</span>
       </a>
@@ -114,8 +115,9 @@
       <span class="ad-liga-txt"><strong>{{ liga.nombre_corto }}</strong><small>Ver el sitio <svg class="ad-i ad-i-xs"><use href="#i-externo"/></svg></small></span>
     </a>
 
-    {% macro item(endpoint, icono, texto, extra=[]) -%}
-      <a class="ad-nav-item{% if ep == 'views.' ~ endpoint or ep in extra %} is-activo{% endif %}" href="{{ url_for('views.' ~ endpoint) }}"{% if ep == 'views.' ~ endpoint or ep in extra %} aria-current="page"{% endif %}>
+    {# `bp` = blueprint del endpoint (la mayoría vive en 'views'; la carga en vivo, en 'delegado'). #}
+    {% macro item(endpoint, icono, texto, extra=[], bp='views') -%}
+      <a class="ad-nav-item{% if ep == bp ~ '.' ~ endpoint or ep in extra %} is-activo{% endif %}" href="{{ url_for(bp ~ '.' ~ endpoint) }}"{% if ep == bp ~ '.' ~ endpoint or ep in extra %} aria-current="page"{% endif %}>
         <svg class="ad-i"><use href="#i-{{ icono }}"/></svg><span>{{ texto }}</span>
       </a>
     {%- endmacro %}
@@ -125,6 +127,7 @@
         {{ item('adminview', 'inicio', 'Inicio') }}
 
         <p class="ad-nav-grupo">Estadísticas</p>
+        {{ item('panel', 'reloj', 'Carga en vivo', ['delegado.pantalla_partido'], bp='delegado') }}
         {{ item('cargar_estadisticas_mayores', 'estadisticas', 'Mayores') }}
         {{ item('cargar_estadisticas_inferiores', 'estadisticas', 'Inferiores') }}
 
@@ -144,10 +147,13 @@
         {{ item('cargar_noticia', 'noticia', 'Noticias') }}
         {{ item('cargar_video', 'video', 'Videos') }}
         {{ item('crear_periodista', 'periodista', 'Periodistas') }}
+        {{ item('crear_delegado', 'jugadores', 'Delegados') }}
         {{ item('admin_capturas', 'capturas', 'Capturas para redes') }}
 
         <p class="ad-nav-grupo">Parámetros</p>
         {{ item('administrar_temporadas_view', 'temporadas', 'Temporadas y torneos') }}
+      {% elif es_delegado %}
+        {{ item('panel', 'reloj', 'Cruces', ['delegado.pantalla_partido'], bp='delegado') }}
       {% else %}
         {{ item('panel_periodista', 'inicio', 'Inicio') }}
 
@@ -162,7 +168,7 @@
         <span class="ad-user-av" aria-hidden="true">{{ ((current_user.nombre_completo or current_user.email or '?')[:1]) | upper }}</span>
         <span class="ad-user-txt">
           <strong>{{ current_user.nombre_completo or (current_user.email or '').split('@')[0] }}</strong>
-          <small>{{ 'Administrador' if es_admin else 'Periodista' }}</small>
+          <small>{{ 'Administrador' if es_admin else ('Delegado' if es_delegado else 'Periodista') }}</small>
         </span>
       </div>
       <a class="ad-nav-item ad-salir" href="{{ url_for('views.logout') }}"><svg class="ad-i"><use href="#i-salir"/></svg><span>Cerrar sesión</span></a>

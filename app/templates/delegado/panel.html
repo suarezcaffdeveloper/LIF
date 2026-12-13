@@ -1,0 +1,68 @@
+{% extends "admin/base_admin.html" %}
+{% block title %}Cruces{% endblock %}
+{% block page_title %}Cruces{% endblock %}
+{% block page_sub %}Elegí el cruce para cargar los goles en vivo de Primera y Reserva.{% endblock %}
+{% block page_actions %}
+  <a class="ad-btn" href="{{ url_for('views.index') }}" target="_blank" rel="noopener">Ver el sitio <svg class="ad-i"><use href="#i-externo"/></svg></a>
+{% endblock %}
+
+{% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='delegado/delegado.css') }}">{% endblock %}
+
+{% macro tarjeta(c) %}
+<a class="ad-card dg-cruce" href="{{ url_for('delegado.pantalla_partido', partido_id=c.destino) }}">
+  <div class="dg-cruce-top">
+    <span>{{ c.fase }}</span>
+    <span>{% if c.fecha %}{{ c.fecha.strftime('%d/%m') }}{% else %}Fecha a confirmar{% endif %}{% if c.hora %} · {{ c.hora.strftime('%H:%M') }} hs{% endif %}</span>
+  </div>
+  <div class="dg-cruce-eq">
+    <strong>{{ c.local }}</strong>
+    <span class="dg-cruce-vs">vs</span>
+    <strong>{{ c.visitante }}</strong>
+  </div>
+  <div class="dg-cruce-estados">
+    {% for p in c.partidos %}
+      {% if p.estado == 'en_juego' %}
+        <span class="ad-badge ad-badge-danger"><span class="ad-punto"></span>{{ p.categoria }} · En juego</span>
+      {% elif p.estado == 'finalizado' %}
+        <span class="ad-badge ad-badge-ok">{{ p.categoria }} · {{ p.goles_local }}-{{ p.goles_visitante }}</span>
+      {% else %}
+        <span class="ad-badge">{{ p.categoria }} · Sin empezar</span>
+      {% endif %}
+    {% endfor %}
+  </div>
+</a>
+{% endmacro %}
+
+{% macro seccion(titulo, lista) %}
+  {% if lista %}
+  <section class="ad-seccion dg-seccion">
+    <h2>{{ titulo }}</h2>
+    <div class="dg-cruces">{% for c in lista %}{{ tarjeta(c) }}{% endfor %}</div>
+  </section>
+  {% endif %}
+{% endmacro %}
+
+{% block content %}
+{% if not torneo %}
+  <div class="ad-vacio"><strong>No hay un torneo activo</strong>Avisale al administrador.</div>
+{% elif not (en_juego or de_hoy or terminados or otras) %}
+  <div class="ad-vacio"><strong>No hay cruces para cargar</strong>Cuando se programen partidos de Primera o Reserva van a aparecer acá.</div>
+{% else %}
+  {{ seccion('En juego ahora', en_juego) }}
+  {{ seccion('Hoy', de_hoy) }}
+  {{ seccion('Terminados hoy', terminados) }}
+  {% if otras %}
+  <details class="dg-otras">
+    <summary>Otras fechas ({{ otras|length }})</summary>
+    <div class="dg-cruces">{% for c in otras %}{{ tarjeta(c) }}{% endfor %}</div>
+  </details>
+  {% endif %}
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+  // Se refresca solo para ver los partidos que otros delegados van iniciando.
+  setInterval(function () { if (!document.hidden) location.reload(); }, 45000);
+</script>
+{% endblock %}

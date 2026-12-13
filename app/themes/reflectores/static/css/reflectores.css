@@ -288,7 +288,7 @@ td.pts{font:900 22px var(--f-display);letter-spacing:.03em;color:#fff;min-width:
 .ttab .club-cell{color:var(--text)}
 .form{display:flex;gap:4px;justify-content:center}
 .form i{width:9px;height:9px;border-radius:50%;background:var(--ink-700)}
-.form i.G{background:var(--volt-400)}.form i.P{background:var(--live)}
+.form i.G{background:#22c55e}.form i.E{background:#facc15}.form i.P{background:#ef4444}
 
 /* fixture (página) */
 .jornadas{margin-bottom:22px}

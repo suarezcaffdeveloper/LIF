@@ -65,6 +65,7 @@
     {% if current_user.is_authenticated %}
       {% if current_user.rol == 'administrador' %}<a href="{{ url_for('views.adminview') }}" class="cta cta-alt">Panel admin</a>{% endif %}
       {% if current_user.rol == 'periodista' %}<a href="{{ url_for('views.panel_periodista') }}" class="cta cta-alt">Panel periodista</a>{% endif %}
+      {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}" class="cta cta-alt">Panel delegado</a>{% endif %}
       <a href="{{ url_for('views.logout') }}" class="cta">Salir</a>
     {% else %}
       <a href="{{ url_for('views.login') }}" class="cta">Ingresar</a>
@@ -72,6 +73,7 @@
     <span class="scanline" id="scanline"></span>
   </div>
   {% if current_user.is_authenticated %}
+    {% if current_user.rol == 'delegado' %}<a href="{{ url_for('delegado.panel') }}" class="m-cta">Panel</a>{% endif %}
     <a href="{{ url_for('views.logout') }}" class="m-cta">Salir</a>
   {% else %}
     <a href="{{ url_for('views.login') }}" class="m-cta">Ingresar</a>
