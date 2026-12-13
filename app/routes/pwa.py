@@ -91,17 +91,19 @@ def _generar_icono(lado, maskable, version):
     from PIL import Image
 
     logo = Image.open(_ruta_icono()).convert("RGBA")
-    # Se recorta el margen transparente para que el logo aproveche todo el espacio.
-    caja_logo = logo.getchannel("A").getbbox()
-    if caja_logo:
-        logo = logo.crop(caja_logo)
-    # El maskable lo recorta Android (círculo/squircle): el logo debe caber en el 80 % central.
-    ocupa = 0.80 if maskable else 0.94
-    caja = int(lado * ocupa)
-    escala = min(caja / logo.width, caja / logo.height)
-    logo = logo.resize((round(logo.width * escala), round(logo.height * escala)), Image.LANCZOS)
-    lienzo = Image.new("RGBA", (lado, lado), color_icono())
-    lienzo.alpha_composite(logo, ((lado - logo.width) // 2, (lado - logo.height) // 2))
+    # Se mide la parte sólida del logo (sin la sombra suave) para que ocupe todo el espacio.
+    sol = logo.getchannel("A").point(lambda v: 255 if v > 128 else 0).getbbox()
+    if sol:
+        # El maskable lo recorta Android (círculo/squircle): el logo debe caber en el 80 % central.
+        ocupa = 0.80 if maskable else 0.94
+        escala = lado * ocupa / max(sol[2] - sol[0], sol[3] - sol[1])
+        logo = logo.resize((round(logo.width * escala), round(logo.height * escala)), Image.LANCZOS)
+        cx, cy = (sol[0] + sol[2]) / 2 * escala, (sol[1] + sol[3]) / 2 * escala
+    else:
+        cx, cy = logo.width / 2, logo.height / 2
+    capa = Image.new("RGBA", (lado, lado), (0, 0, 0, 0))
+    capa.paste(logo, (round(lado / 2 - cx), round(lado / 2 - cy)), logo)
+    lienzo = Image.alpha_composite(Image.new("RGBA", (lado, lado), color_icono()), capa)
     salida = io.BytesIO()
     lienzo.convert("RGB").save(salida, "PNG", optimize=True)
     return salida.getvalue()
