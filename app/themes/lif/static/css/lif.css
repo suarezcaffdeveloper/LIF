@@ -1,7 +1,7 @@
 /* Tema LIF · Liga Interprovincial de Fútbol. Institucional: crema, negro y azul del escudo. Mobile primero. */
 *,*::before,*::after{box-sizing:border-box}
-html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
-body{margin:0;background:var(--crema);color:var(--tinta);font-family:'Barlow',system-ui,sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased;padding-bottom:78px}
+html{scroll-behavior:smooth;-webkit-text-size-adjust:100%;background:var(--negro)}
+body{margin:0;background:var(--crema);color:var(--tinta);font-family:'Barlow',system-ui,sans-serif;font-size:16px;line-height:1.55;-webkit-font-smoothing:antialiased}
 img{max-width:100%;display:block}
 a{color:inherit;text-decoration:none}
 button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
@@ -45,7 +45,6 @@ h1,h2,h3,h4{font-family:'Barlow Condensed',sans-serif;margin:0;line-height:1;tex
   .drop a small{font-family:'Barlow',sans-serif;font-size:11px;letter-spacing:.04em;text-transform:none;color:rgba(244,239,230,.45)}
   .drop a:hover{background:var(--azul-tenue);color:#fff}
   .dock{display:none}
-  body{padding-bottom:0}
 }
 
 /* ───── Barra inferior (celular) ───── */
@@ -311,17 +310,35 @@ h1,h2,h3,h4{font-family:'Barlow Condensed',sans-serif;margin:0;line-height:1;tex
 @media(min-width:760px){.videos{grid-template-columns:repeat(3,1fr);gap:28px}}
 
 /* ───── Footer ───── */
-.foot{background:var(--negro);color:rgba(244,239,230,.7);padding:64px 0 28px}
-.foot-in{display:grid;gap:34px;padding-bottom:36px;border-bottom:1px solid var(--linea-osc)}
-.foot-brand{display:flex;align-items:center;gap:16px}
-.foot-brand img{width:56px;height:56px;object-fit:contain}
-.foot-brand b{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;text-transform:uppercase;letter-spacing:.08em;color:#F4EFE6}
-.foot-brand span{font-size:14px}
-.foot-links{display:flex;flex-wrap:wrap;gap:8px 26px}
-.foot-links a{font-family:'Barlow Condensed',sans-serif;font-weight:600;text-transform:uppercase;letter-spacing:.14em;font-size:15px;transition:color .25s}
-.foot-links a:hover{color:var(--azul-claro)}
-.foot-bot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding-top:24px;font-size:13px;color:rgba(244,239,230,.45)}
-@media(min-width:900px){.foot-in{grid-template-columns:1fr auto;align-items:center}}
+/* En celular el footer lleva el espacio de la barra inferior dentro de su propio fondo (sin franja clara). */
+.foot{background:var(--negro);color:rgba(244,239,230,.7);padding:52px 0 calc(104px + env(safe-area-inset-bottom))}
+.foot-top{display:grid;gap:40px;padding-bottom:36px;border-bottom:1px solid var(--linea-osc)}
+.foot-brand{display:grid;grid-template-columns:auto 1fr;column-gap:16px;align-items:center;justify-self:start;max-width:100%}
+.foot-brand img{grid-row:1/3;width:56px;height:56px;object-fit:contain}
+.foot-name{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:22px;line-height:1.1;text-transform:uppercase;letter-spacing:.06em;color:#F4EFE6;align-self:end}
+.foot-tag{font-size:14px;line-height:1.3;color:rgba(244,239,230,.55);align-self:start;margin-top:3px}
+.foot-cols{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:34px 24px}
+.foot-col{display:flex;flex-direction:column;align-items:flex-start;gap:11px;min-width:0}
+.foot-col h2{width:100%;margin:0 0 5px;padding-bottom:12px;border-bottom:1px solid var(--linea-osc);font-size:13px;font-weight:600;letter-spacing:.2em;color:rgba(244,239,230,.45)}
+.foot-col a{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:17px;letter-spacing:.08em;text-transform:uppercase;color:rgba(244,239,230,.85);padding:2px 0;transition:color .2s}
+.foot-col a:hover{color:var(--azul-claro)}
+.foot-col-liga{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:11px 24px}
+.foot-col-liga h2{grid-column:1/-1;margin-bottom:0}
+.foot-bot{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 24px;padding-top:24px;font-size:13px;color:rgba(244,239,230,.45)}
+@media(min-width:900px){
+  .foot{padding:84px 0 32px}
+  .foot-top{grid-template-columns:minmax(260px,1fr) minmax(0,2fr);gap:72px;padding-bottom:56px;align-items:start}
+  .foot-brand{grid-template-columns:1fr;row-gap:0;justify-items:start}
+  .foot-brand img{grid-row:auto;width:72px;height:72px;margin-bottom:20px}
+  .foot-name{font-size:28px}
+  .foot-tag{font-size:15px;margin-top:8px}
+  .foot-cols{grid-template-columns:repeat(3,minmax(0,1fr));gap:0 40px}
+  .foot-col-liga{grid-column:auto;display:flex;gap:11px}
+  .foot-col-liga h2{margin-bottom:5px}
+  .foot-col h2{font-size:14px}
+  .foot-col a{font-size:19px}
+  .foot-bot{padding-top:28px;font-size:14px}
+}
 
 /* ───── Avisos ───── */
 .flashes{position:fixed;top:76px;left:50%;transform:translateX(-50%);z-index:90;display:grid;gap:8px;width:min(92vw,440px)}
@@ -392,9 +409,6 @@ h1,h2,h3,h4{font-family:'Barlow Condensed',sans-serif;margin:0;line-height:1;tex
   .goals{font-size:48px}
   .scorers .crest{width:42px;height:42px}
   .vid h3{font-size:28px}
-  .foot-brand img{width:68px;height:68px}
-  .foot-brand b{font-size:26px}
-  .foot-links a{font-size:17px}
 }
 
 /* ───── Movimiento reducido ───── */

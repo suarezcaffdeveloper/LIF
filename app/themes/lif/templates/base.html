@@ -122,23 +122,37 @@
 <main>{% block content %}{% endblock %}</main>
 
 <footer class="foot">
-  <div class="wrap foot-in">
-    <div class="foot-brand">
-      <img src="{{ url_for('static', filename=liga.logo) }}" alt="">
-      <div><b>{{ liga.nombre }}</b><span>Información oficial de la liga</span></div>
+  <div class="wrap">
+    <div class="foot-top">
+      <a href="{{ url_for('views.index') }}" class="foot-brand" aria-label="{{ liga.nombre }}: inicio">
+        <img src="{{ url_for('static', filename=liga.logo) }}" alt="">
+        <span class="foot-name">{{ liga.nombre }}</span>
+        <span class="foot-tag">Información oficial de la liga</span>
+      </a>
+      <nav class="foot-cols" aria-label="Secciones">
+        <div class="foot-col">
+          <h2>Competición</h2>
+          <a href="{{ url_for('views.fixture', bloque=primera.bloque, categoria=primera.parametro_url) }}">Fixture</a>
+          <a href="{{ url_for('views.tabla_posiciones', categoria=primera.parametro_url) }}">Posiciones</a>
+          <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}">Goleadores</a>
+        </div>
+        <div class="foot-col">
+          <h2>Contenido</h2>
+          <a href="{{ url_for('views.todas_noticias') }}">Noticias</a>
+          <a href="{{ url_for('views.todos_videos') }}">Videos</a>
+        </div>
+        {% if secciones_menu %}
+        <div class="foot-col foot-col-liga">
+          <h2>La liga</h2>
+          {% for sec in secciones_menu %}<a href="{{ url_for(sec.endpoint) }}">{{ sec.etiqueta }}</a>{% endfor %}
+        </div>
+        {% endif %}
+      </nav>
     </div>
-    <nav class="foot-links" aria-label="Secciones">
-      <a href="{{ url_for('views.todas_noticias') }}">Noticias</a>
-      <a href="{{ url_for('views.fixture', bloque=primera.bloque, categoria=primera.parametro_url) }}">Fixture</a>
-      <a href="{{ url_for('views.tabla_posiciones', categoria=primera.parametro_url) }}">Posiciones</a>
-      <a href="{{ url_for('views.mostrar_estadisticas', categoria=primera.slug) }}">Goleadores</a>
-      <a href="{{ url_for('views.todos_videos') }}">Videos</a>
-      {% for sec in secciones_menu %}<a href="{{ url_for(sec.endpoint) }}">{{ sec.etiqueta }}</a>{% endfor %}
-    </nav>
-  </div>
-  <div class="wrap foot-bot">
-    <span>© {{ anio }} {{ liga.nombre }}</span>
-    <span>Hecho con {{ producto }}</span>
+    <div class="foot-bot">
+      <span>© {{ anio }} {{ liga.nombre }}</span>
+      <span>Hecho con {{ producto }}</span>
+    </div>
   </div>
 </footer>
 
