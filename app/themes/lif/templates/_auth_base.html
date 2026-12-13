@@ -1,0 +1,147 @@
+{#- Base de login y crear cuenta del tema LIF: panel oscuro con el escudo a la izquierda y formulario sobre crema.
+    En celular el panel pasa a ser el encabezado de una card centrada. -#}
+{% set marca = liga.color_marca or '#2D86B8' %}
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <title>{% block titulo %}{% endblock %} — {{ liga.nombre_corto }}</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@700;800&family=Barlow:wght@400;500;600&display=swap" rel="stylesheet">
+  {% include '_pwa_head.html' %}
+  <style>
+    :root {
+      --crema:#F4EFE6; --papel:#FAF7F1; --negro:#0E1013;
+      --tinta-dim:#5D6168;
+      --azul:{{ marca }};
+      --azul-claro:color-mix(in srgb,{{ marca }} 62%,#fff);
+      --azul-texto:color-mix(in srgb,{{ marca }} 78%,#000);
+      --rojo:#9E3B3B;
+    }
+    *, *::before, *::after { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:'Barlow',sans-serif; background:var(--crema); color:var(--negro); min-height:100vh; min-height:100dvh; }
+    a:focus-visible, button:focus-visible, input:focus-visible { outline:2px solid var(--azul); outline-offset:2px; }
+
+    /* Avisos */
+    #flash-container { position:fixed; top:20px; left:50%; transform:translateX(-50%); z-index:2000; pointer-events:none; width:min(360px,calc(100% - 32px)); }
+    .flash-message { padding:11px 16px; border-radius:10px; font-size:.95rem; font-weight:500; opacity:0; transform:translateY(-12px); transition:all .4s ease; margin-bottom:8px; background:var(--papel); border:1px solid rgba(14,16,19,.14); box-shadow:0 10px 30px -12px rgba(14,16,19,.35); }
+    .flash-success { color:#1d5c3a; border-color:rgba(29,92,58,.35); }
+    .flash-warning, .flash-danger { color:var(--rojo); border-color:rgba(158,59,59,.4); }
+    .flash-info { color:var(--azul-texto); border-color:rgba(45,134,184,.4); }
+
+    /* Estructura: celular = card centrada */
+    .auth { min-height:100vh; min-height:100dvh; display:flex; flex-direction:column; justify-content:center; padding:24px; }
+    .auth-shell { width:100%; max-width:440px; margin:0 auto; background:var(--papel); border:1px solid rgba(14,16,19,.1); border-radius:20px; overflow:hidden; box-shadow:0 18px 40px -24px rgba(14,16,19,.3); }
+
+    .brand { position:relative; overflow:hidden; background:var(--negro); color:var(--crema); padding:22px; display:flex; align-items:center; }
+    .brand-marca { position:absolute; right:-50px; top:-40px; width:200px; opacity:.12; filter:blur(1px); pointer-events:none; }
+    .brand-id { position:relative; display:flex; align-items:center; gap:14px; text-decoration:none; color:inherit; }
+    .brand-id img { width:50px; height:auto; }
+    .brand-sigla { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:1.65rem; letter-spacing:.06em; line-height:1; display:block; }
+    .brand-sigla em { font-style:normal; color:var(--azul-claro); }
+    .brand-nombre { font-size:.82rem; color:rgba(244,239,230,.75); display:block; margin-top:2px; }
+    .brand-texto, .brand-pie { display:none; }
+
+    .formulario { padding:24px 22px 22px; display:flex; flex-direction:column; gap:20px; }
+    .formulario h1 { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:2.25rem; line-height:1; text-transform:uppercase; letter-spacing:.01em; }
+    .formulario .sub { margin-top:8px; font-size:.95rem; line-height:1.5; color:var(--tinta-dim); }
+    form { display:flex; flex-direction:column; gap:14px; }
+    .campo { display:flex; flex-direction:column; gap:6px; position:relative; }
+    .campo label { font-size:.82rem; font-weight:600; letter-spacing:.02em; }
+    .campo input { width:100%; height:48px; padding:0 14px; font:inherit; font-size:1rem; color:var(--negro); background:var(--papel); border:1px solid rgba(14,16,19,.22); border-radius:10px; transition:border-color .15s, box-shadow .15s; }
+    .campo input::placeholder { color:#8F9196; }
+    .campo input:focus { outline:none; border-color:var(--azul); box-shadow:0 0 0 3px color-mix(in srgb,var(--azul) 22%,transparent); }
+    .campo input.con-ojo { padding-right:48px; }
+    .campo input.is-valid { border-color:#2e7d52; }
+    .campo input.is-invalid { border-color:var(--rojo); }
+    .ojo { position:absolute; right:2px; bottom:2px; width:44px; height:44px; border:0; background:transparent; color:var(--tinta-dim); cursor:pointer; display:flex; align-items:center; justify-content:center; border-radius:8px; }
+    .ojo:hover { color:var(--negro); }
+    .ojo .tachado { display:none; }
+    .ojo[aria-pressed="true"] .tachado { display:block; }
+    .coincide { font-size:.85rem; min-height:1.1em; margin-top:-4px; }
+    .coincide.match { color:#2e7d52; } .coincide.no-match { color:var(--rojo); }
+    .btn-auth { height:52px; margin-top:6px; border:0; border-radius:10px; background:var(--negro); color:#fff; font:inherit; font-size:1rem; font-weight:600; cursor:pointer; transition:background .15s, transform .1s; }
+    .btn-auth:hover { background:#23272d; } .btn-auth:active { transform:scale(.99); }
+    .enlaces { display:flex; flex-direction:column; gap:2px; font-size:.95rem; color:var(--tinta-dim); }
+    .enlaces a { display:inline-flex; align-items:center; min-height:44px; }
+    .enlaces .principal { color:var(--azul-texto); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+    .enlaces .secundario { color:var(--tinta-dim); text-decoration:none; }
+    .enlaces .secundario:hover { color:var(--negro); }
+    .enlaces p { display:flex; align-items:center; flex-wrap:wrap; gap:6px; }
+
+    /* Escritorio: pantalla partida */
+    @media (min-width:900px) {
+      .auth { padding:0; flex-direction:row; justify-content:flex-start; }
+      .auth-shell { max-width:none; margin:0; background:transparent; border:0; border-radius:0; box-shadow:none; overflow:visible; display:flex; flex:1; min-height:100vh; min-height:100dvh; }
+      .brand { width:44%; max-width:600px; min-width:440px; flex:none; padding:56px; flex-direction:column; align-items:flex-start; justify-content:space-between; }
+      .brand-marca { right:-190px; top:auto; bottom:-130px; width:700px; opacity:.11; filter:blur(1.5px); -webkit-mask-image:linear-gradient(135deg,transparent 5%,#000 60%); mask-image:linear-gradient(135deg,transparent 5%,#000 60%); }
+      .brand-id img { width:64px; }
+      .brand-sigla { font-size:1.75rem; }
+      .brand-nombre { display:none; }
+      .brand-texto { display:flex; position:relative; flex-direction:column; gap:28px; }
+      .brand-texto::before { content:''; width:48px; height:3px; background:var(--azul); }
+      .brand-texto h2 { font-family:'Barlow Condensed',sans-serif; font-weight:800; font-size:clamp(3.4rem,5.4vw,4.75rem); line-height:.95; text-transform:uppercase; }
+      .brand-texto h2 span { color:var(--azul-claro); display:block; }
+      .brand-texto p { font-size:1.06rem; line-height:1.55; color:rgba(244,239,230,.72); max-width:380px; }
+      .brand-pie { display:block; position:relative; font-size:.8rem; letter-spacing:.14em; text-transform:uppercase; color:rgba(244,239,230,.7); }
+      .formulario { flex:1; align-self:center; width:100%; max-width:428px; margin:0 auto; padding:48px 24px; }
+      .formulario h1 { font-size:2.75rem; }
+    }
+    @media (prefers-reduced-motion:reduce) { * { transition:none !important; } }
+  </style>
+</head>
+<body>
+  <div id="flash-container" role="status" aria-live="polite">
+    {% with messages = get_flashed_messages(with_categories=True) %}
+      {% for category, message in messages %}
+        <div class="flash-message flash-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    {% endwith %}
+  </div>
+
+  <main class="auth">
+    <div class="auth-shell">
+      <header class="brand">
+        <img class="brand-marca" src="{{ url_for('static', filename=liga.logo) }}" alt="" aria-hidden="true">
+        <a class="brand-id" href="{{ url_for('views.index') }}" aria-label="{{ liga.nombre }}: ir al inicio">
+          <img src="{{ url_for('static', filename=liga.logo) }}" alt="">
+          <span>
+            {% set n = liga.nombre_corto %}{% set i = liga.resaltar_letra %}
+            <span class="brand-sigla">{% if i >= 0 %}{{ n[:i] }}<em>{{ n[i] }}</em>{{ n[i+1:] }}{% else %}{{ n }}{% endif %}</span>
+            <span class="brand-nombre">{{ liga.nombre }}</span>
+          </span>
+        </a>
+        <div class="brand-texto">
+          <h2>{% for linea in liga.hero_lineas %}{% if loop.index == 2 %}<span>{{ linea }}</span>{% else %}{{ linea }}{% endif %}{% endfor %}</h2>
+          <p>{{ liga.descripcion }}</p>
+        </div>
+        <p class="brand-pie">{% for c in liga.categorias %}{{ c.etiqueta }}{% if not loop.last %} · {% endif %}{% endfor %}</p>
+      </header>
+
+      <section class="formulario">
+        {% block contenido %}{% endblock %}
+      </section>
+    </div>
+  </main>
+
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      document.querySelectorAll(".flash-message").forEach(f => {
+        setTimeout(() => { f.style.opacity = "1"; f.style.transform = "translateY(0)"; }, 100);
+        setTimeout(() => { f.style.opacity = "0"; f.style.transform = "translateY(-12px)"; setTimeout(() => f.remove(), 400); }, 4200);
+      });
+      document.querySelectorAll(".ojo").forEach(btn => {
+        btn.addEventListener("click", () => {
+          const input = document.getElementById(btn.dataset.target);
+          const ver = input.type === "password";
+          input.type = ver ? "text" : "password";
+          btn.setAttribute("aria-pressed", ver ? "true" : "false");
+        });
+      });
+    });
+  </script>
+  {% block scripts %}{% endblock %}
+</body>
+</html>
