@@ -86,8 +86,9 @@ def sw():
 
 
 @lru_cache(maxsize=8)
-def _generar_icono(lado, maskable, version):
-    """PNG cuadrado con el logo centrado, ocupando casi todo el ícono."""
+def _generar_icono(lado, maskable, version, cuadrado=False):
+    """PNG con el logo centrado. Los íconos "any" (escritorio) llevan esquinas redondeadas
+    y transparentes; el maskable y el de Apple quedan cuadrados porque el sistema los recorta."""
     from PIL import Image
 
     logo = Image.open(_ruta_icono()).convert("RGBA")
@@ -105,17 +106,28 @@ def _generar_icono(lado, maskable, version):
     capa.paste(logo, (round(lado / 2 - cx), round(lado / 2 - cy)), logo)
     lienzo = Image.alpha_composite(Image.new("RGBA", (lado, lado), color_icono()), capa)
     salida = io.BytesIO()
-    lienzo.convert("RGB").save(salida, "PNG", optimize=True)
+    if maskable or cuadrado:
+        lienzo.convert("RGB").save(salida, "PNG", optimize=True)
+    else:
+        from PIL import ImageDraw
+
+        # Máscara con supersampling para que el borde redondeado quede suave.
+        k = 4
+        mascara = Image.new("L", (lado * k, lado * k), 0)
+        ImageDraw.Draw(mascara).rounded_rectangle((0, 0, lado * k - 1, lado * k - 1), radius=int(lado * k * 0.22), fill=255)
+        lienzo.putalpha(mascara.resize((lado, lado), Image.LANCZOS))
+        lienzo.save(salida, "PNG", optimize=True)
     return salida.getvalue()
 
 
 @pwa.route("/pwa/icono/<nombre>.png")
 def icono(nombre):
     maskable = nombre.startswith("maskable-")
-    base = nombre.replace("maskable-", "", 1)
+    cuadrado = nombre.startswith("apple-")
+    base = nombre.replace("maskable-", "", 1).replace("apple-", "", 1)
     if not base.isdigit() or int(base) not in _TAMANOS:
         return Response(status=404)
-    datos = _generar_icono(int(base), maskable, _version())
+    datos = _generar_icono(int(base), maskable, _version(), cuadrado)
     resp = send_file(io.BytesIO(datos), mimetype="image/png", max_age=3600)
     return resp
 
