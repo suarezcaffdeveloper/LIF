@@ -11,6 +11,7 @@
 {% include "_tokens.html" %}
 <link rel="stylesheet" href="{{ url_for('tema.static', filename='css/lif.css') }}">
 {% block extra_styles %}{% endblock %}
+{% include '_pwa_head.html' %}
 </head>
 {%- set ep = request.endpoint or '' -%}
 {%- set primera = liga.categorias[0] -%}

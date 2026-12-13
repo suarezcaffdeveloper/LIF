@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,100..900&display=swap" rel="stylesheet">
 {% include "_tokens.html" %}
 <link rel="stylesheet" href="{{ url_for('tema.static', filename='css/cancha.css') }}">
+{% include '_pwa_head.html' %}
 </head>
 <body>
 {% with mensajes = get_flashed_messages(with_categories=true) %}

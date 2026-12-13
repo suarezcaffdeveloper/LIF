@@ -9,6 +9,7 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300..700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 {% include "_tokens.html" %}
 <link rel="stylesheet" href="{{ url_for('tema.static', filename='css/nocturno.css') }}">
+{% include '_pwa_head.html' %}
 </head>
 <body>
 {% with mensajes = get_flashed_messages(with_categories=true) %}

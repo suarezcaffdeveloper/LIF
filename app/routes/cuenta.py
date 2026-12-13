@@ -17,7 +17,10 @@ PASSWORD_MAX = 128
 # Intentos fallidos de "contraseña actual" por usuario: sin esto, quien tenga una sesión
 # abierta ajena podría adivinar la clave desde acá.
 _FALLOS_CLAVE_ACTUAL = LimitadorIntentos(5, 15 * 60)
-_ENDPOINTS_PERMITIDOS = {"cuenta.cambiar_password", "views.logout", "static"}
+_ENDPOINTS_PERMITIDOS = {
+    "cuenta.cambiar_password", "views.logout", "static",
+    "pwa.manifest", "pwa.sw", "pwa.icono", "pwa.offline",
+}
 
 
 def _debe_cambiar():

@@ -421,6 +421,9 @@ def create_app():
     from .routes.cuenta import cuenta
     app.register_blueprint(cuenta)
 
+    from .routes.pwa import pwa
+    app.register_blueprint(pwa)
+
     return app
 
 

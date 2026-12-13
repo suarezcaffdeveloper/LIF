@@ -1,0 +1,14 @@
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="{{ liga.fondo }}">
+<link rel="icon" type="image/png" sizes="192x192" href="/pwa/icono/192.png">
+<link rel="apple-touch-icon" href="/pwa/icono/192.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="{{ liga.nombre_corto }}">
+<script>
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', function () {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+  });
+}
+</script>
