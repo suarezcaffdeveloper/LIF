@@ -10,10 +10,9 @@ from conftest import token_de
 
 @pytest.fixture(autouse=True)
 def sin_efectos_externos(monkeypatch):
-    """Nada de mails ni capturas: la jornada nunca se considera completa salvo que el test lo pida."""
+    """Nada de capturas: la jornada nunca se considera completa salvo que el test lo pida."""
     monkeypatch.setattr(v, "jornada_completa", lambda *a, **k: False)
     monkeypatch.setattr(v, "generar_capturas_jornada", lambda *a, **k: None)
-    monkeypatch.setattr(v, "enviar_mail_jornada", lambda *a, **k: None)
 
 
 @pytest.fixture
@@ -148,13 +147,20 @@ class TestPrimeraReserva:
                           headers=tk).status_code == 400
         assert admin.post("/api/guardar_primera", data="x=1", headers=tk).status_code == 400
 
-    def test_error_de_mail_no_filtra_detalle(self, app, admin, mundo, monkeypatch):
-        from conftest import _crear_usuario
-        _crear_usuario(app, "lector@test.local", "usuario")
+    def test_jornada_completa_genera_capturas_sin_mails(self, admin, mundo, monkeypatch):
+        llamadas = []
         monkeypatch.setattr(v, "jornada_completa", lambda *a, **k: True)
-        monkeypatch.setattr(v, "enviar_mail_jornada", lambda *a, **k: (_ for _ in ()).throw(RuntimeError("SMTP-SECRETO")))
+        monkeypatch.setattr(v, "generar_capturas_jornada", lambda **kw: llamadas.append(kw))
         r = enviar(admin, "/api/guardar_primera", base(mundo))
-        assert r.status_code == 200 and "SMTP-SECRETO" not in r.get_data(as_text=True)
+        assert r.status_code == 200 and r.get_json()["jornada_completa"] is True
+        assert len(llamadas) == 1 and llamadas[0]["bloque"] == "mayores"
+        assert "mail" not in r.get_json()["message"].lower()
+
+    def test_error_en_capturas_no_filtra_detalle(self, admin, mundo, monkeypatch):
+        monkeypatch.setattr(v, "jornada_completa", lambda *a, **k: True)
+        monkeypatch.setattr(v, "generar_capturas_jornada", lambda **kw: (_ for _ in ()).throw(RuntimeError("CAPTURA-SECRETA")))
+        r = enviar(admin, "/api/guardar_primera", base(mundo))
+        assert r.status_code == 200 and "CAPTURA-SECRETA" not in r.get_data(as_text=True)
 
     def test_error_interno_no_filtra_detalle(self, admin, mundo, monkeypatch):
         monkeypatch.setattr(v, "recalcular_tabla_posiciones", lambda c: (_ for _ in ()).throw(RuntimeError("BD-SECRETA")))

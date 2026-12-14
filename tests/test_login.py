@@ -1,4 +1,4 @@
-"""Autenticación: mensajes genéricos, límite de intentos, sesión nueva, logout y registro."""
+"""Autenticación: mensajes genéricos, límite de intentos, sesión nueva, logout y sin registro público."""
 import pytest
 
 from app.database.db import db
@@ -9,7 +9,7 @@ from conftest import _crear_usuario, token_de
 
 @pytest.fixture(autouse=True)
 def limpiar_limitadores():
-    for lim in (v._LOGIN_POR_PAR, v._LOGIN_POR_IP, v._LOGIN_POR_EMAIL, v._REGISTROS_POR_IP):
+    for lim in (v._LOGIN_POR_PAR, v._LOGIN_POR_IP, v._LOGIN_POR_EMAIL):
         lim.reiniciar()
     yield
 
@@ -21,7 +21,7 @@ def intentar(c, email, password):
 
 class TestLoginGenerico:
     def test_mismo_mensaje_email_inexistente_y_clave_mala(self, app, cliente):
-        _crear_usuario(app, "a@test.local", "usuario")
+        _crear_usuario(app, "a@test.local", "periodista")
         r1 = intentar(cliente, "nadie@test.local", "x").get_data(as_text=True)
         r2 = intentar(cliente, "a@test.local", "mala").get_data(as_text=True)
         assert v.MENSAJE_LOGIN in r1 and v.MENSAJE_LOGIN in r2
@@ -40,7 +40,7 @@ class TestLoginGenerico:
 
 class TestRateLimit:
     def test_cinco_fallos_bloquean_el_sexto(self, app, cliente):
-        _crear_usuario(app, "b@test.local", "usuario")
+        _crear_usuario(app, "b@test.local", "periodista")
         for _ in range(5):
             intentar(cliente, "b@test.local", "mala")
         r = cliente.post("/login", data={"email": "b@test.local", "password": "clave-segura-123",
@@ -49,7 +49,7 @@ class TestRateLimit:
         assert int(r.headers["Retry-After"]) > 0
 
     def test_bloqueo_no_deja_entrar_ni_con_clave_correcta(self, app, cliente):
-        _crear_usuario(app, "c@test.local", "usuario")
+        _crear_usuario(app, "c@test.local", "periodista")
         for _ in range(5):
             intentar(cliente, "c@test.local", "mala")
         cliente.post("/login", data={"email": "c@test.local", "password": "clave-segura-123",
@@ -57,7 +57,7 @@ class TestRateLimit:
         assert cliente.get("/dashboard").status_code == 302  # sigue sin sesión
 
     def test_acierto_reinicia_el_contador(self, app, cliente):
-        _crear_usuario(app, "d@test.local", "usuario")
+        _crear_usuario(app, "d@test.local", "periodista")
         for _ in range(4):
             intentar(cliente, "d@test.local", "mala")
         intentar(cliente, "d@test.local", "clave-segura-123")
@@ -73,7 +73,7 @@ class TestRateLimit:
         assert r.status_code == 429
 
     def test_bloqueo_de_un_par_no_afecta_a_otra_ip(self, app, cliente):
-        _crear_usuario(app, "e@test.local", "usuario")
+        _crear_usuario(app, "e@test.local", "periodista")
         for _ in range(5):
             intentar(cliente, "e@test.local", "mala")
         otra = app.test_client()
@@ -85,7 +85,7 @@ class TestRateLimit:
 
 class TestSesion:
     def test_login_descarta_datos_previos_de_sesion(self, app, cliente):
-        _crear_usuario(app, "f@test.local", "usuario")
+        _crear_usuario(app, "f@test.local", "periodista")
         tk = token_de(cliente)
         with cliente.session_transaction() as s:
             s["dato_previo"] = "fijado"
@@ -115,44 +115,28 @@ class TestLogout:
         assert 'id="form-logout"' in html
 
 
-class TestRegistro:
-    def datos(self, c, **extra):
-        d = {"nombre": "Ana", "email": "ana@test.local", "password": "12345678",
-             "verifypassword": "12345678", "csrf_token": token_de(c, "/register")}
-        d.update(extra)
-        return d
+def _entrar(c, email):
+    return c.post("/login", data={"email": email, "password": "clave-segura-123", "csrf_token": token_de(c)})
 
-    def test_registro_valido_crea_usuario_con_rol_usuario(self, app, cliente):
-        r = cliente.post("/register", data=self.datos(cliente))
-        assert r.status_code == 302
-        with app.app_context():
-            assert Usuario.query.filter_by(email="ana@test.local").one().rol == "usuario"
 
-    def test_no_se_puede_elegir_rol(self, app, cliente):
-        cliente.post("/register", data=self.datos(cliente, rol="administrador"))
-        with app.app_context():
-            assert Usuario.query.filter_by(email="ana@test.local").one().rol == "usuario"
+class TestSinRegistroPublico:
+    def test_register_ya_no_existe(self, cliente):
+        assert cliente.get("/register").status_code == 404
+        assert cliente.post("/register", data={}).status_code in (400, 404)
 
-    @pytest.mark.parametrize("campo,valor", [
-        ("email", "no-es-email"), ("email", "a@b"), ("email", "a b@c.com"),
-        ("email", "x" * 200 + "@test.local"), ("nombre", ""), ("nombre", "   "),
-        ("nombre", "n" * 121), ("password", "corta"), ("password", "p" * 129),
-    ])
-    def test_datos_invalidos_no_crean_usuario(self, app, cliente, campo, valor):
-        d = self.datos(cliente, **{campo: valor})
-        if campo == "password":
-            d["verifypassword"] = valor
-        r = cliente.post("/register", data=d)
-        assert r.status_code == 200
-        with app.app_context():
-            assert Usuario.query.count() == 0
+    def test_login_no_ofrece_crear_cuenta(self, cliente):
+        html = cliente.get("/login").get_data(as_text=True)
+        assert "/register" not in html and "Creá una" not in html
 
-    def test_campos_ausentes_no_dan_500(self, cliente):
-        r = cliente.post("/register", data={"csrf_token": token_de(cliente, "/register")})
-        assert r.status_code == 200
+    def test_rol_usuario_no_puede_entrar(self, app, cliente):
+        _crear_usuario(app, "pub@test.local", "usuario")
+        r = _entrar(cliente, "pub@test.local")
+        assert r.status_code == 302 and r.headers["Location"].endswith("/login")
+        with cliente.session_transaction() as s:
+            assert "_user_id" not in s
 
-    def test_limite_de_registros_por_ip(self, cliente):
-        for i in range(10):
-            cliente.post("/register", data=self.datos(cliente, email=f"u{i}@test.local"))
-        r = cliente.post("/register", data=self.datos(cliente, email="u99@test.local"))
-        assert r.status_code == 429
+    @pytest.mark.parametrize("rol", ["administrador", "periodista", "delegado"])
+    def test_roles_del_equipo_si_entran(self, app, cliente, rol):
+        _crear_usuario(app, f"{rol}@test.local", rol)
+        r = _entrar(cliente, f"{rol}@test.local")
+        assert r.status_code == 302 and not r.headers["Location"].endswith("/login")

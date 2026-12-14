@@ -45,7 +45,6 @@ Los colores de la liga son la base de la marca. Un tema debería usarlos (`{{ li
 | `noticia_detalle.html` | `/noticia/<id>` | `noticia` |
 | `videos.html` | `/videos` | `videos` |
 | `login.html` | `/login` | (solo las globales) |
-| `register.html` | `/register` | (solo las globales) |
 
 Para el detalle de los campos de `club`, `noticia`, `video` y `partido`, ver `app/models/models.py`.
 

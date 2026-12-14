@@ -10,12 +10,11 @@ from conftest import _crear_usuario, _login, token_de
 
 @pytest.fixture(autouse=True)
 def sin_efectos_externos(monkeypatch):
-    """El cierre del delegado no debe generar capturas ni mandar mails: si lo intentara, el test falla."""
+    """El cierre del delegado no debe generar capturas ni nada más: si lo intentara, el test falla."""
     def _boom(*a, **k):
-        raise AssertionError("el cierre del delegado no debe disparar capturas ni mails")
+        raise AssertionError("el cierre del delegado no debe disparar capturas ")
     monkeypatch.setattr(v, "jornada_completa", lambda *a, **k: True)
     monkeypatch.setattr(v, "generar_capturas_jornada", _boom)
-    monkeypatch.setattr(v, "enviar_mail_jornada", _boom)
 
 
 @pytest.fixture
@@ -125,13 +124,14 @@ class TestPermisos:
         assert r.status_code == 401
 
     def test_usuario_comun_no_carga(self, app, mundo):
+        # Un rol 'usuario' ya no puede iniciar sesión: queda como anónimo.
         _crear_usuario(app, "u@test.local", "usuario")
         c = app.test_client()
         _login(c, "u@test.local")
         assert c.get("/delegado", follow_redirects=False).status_code == 302
         r = c.post(f"/api/delegado/partido/{mundo['p_primera']}/iniciar", json={},
                    headers={"X-CSRFToken": token_de(c, "/login")})
-        assert r.status_code == 403
+        assert r.status_code in (401, 403)
 
     def test_delegado_dado_de_baja_no_entra(self, app):
         _crear_usuario(app, "baja@test.local", "delegado", activo=False)

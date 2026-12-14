@@ -229,7 +229,7 @@ class TestFirmaDeSubida:
         _login(c, "u@test.local")
         r = c.post("/video/firmar", json={"tipo_mime": "video/mp4", "tamano": 10},
                    headers={"X-CSRFToken": token_de(c)})
-        assert r.status_code == 403
+        assert r.status_code in (302, 401, 403)  # un rol 'usuario' ya no puede iniciar sesión
 
     def test_sin_csrf_no_firma(self, r2, admin):
         r = admin.post("/video/firmar", json={"tipo_mime": "video/mp4", "tamano": 10})

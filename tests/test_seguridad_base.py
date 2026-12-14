@@ -12,7 +12,6 @@ from conftest import token_de
 # (el CSRF se evalúa antes que la autenticación).
 RUTAS_POST = [
     "/login",
-    "/register",
     "/admin/temporadas",
     "/admin/activar_temporada/1",
     "/admin/activar_torneo/1",
@@ -71,9 +70,8 @@ class TestCSRFGlobal:
     def test_get_no_requiere_token(self, cliente):
         assert cliente.get("/login").status_code == 200
 
-    def test_login_y_registro_traen_token(self, cliente):
+    def test_login_trae_token(self, cliente):
         assert 'name="csrf_token"' in cliente.get("/login").get_data(as_text=True)
-        assert 'name="csrf_token"' in cliente.get("/register").get_data(as_text=True)
 
     @pytest.mark.parametrize("ruta", [
         "/admin/temporadas", "/cargar_jugadores", "/importar_jugadores_excel",

@@ -13,9 +13,7 @@ RUTA = "/cambiar_password"
 
 @pytest.fixture(autouse=True)
 def limpiar_limitador():
-    from app.routes import views as v
     c._FALLOS_CLAVE_ACTUAL.reiniciar()
-    v._REGISTROS_POR_IP.reiniciar()  # otras suites agotan los 10 registros/hora por IP
     yield
 
 
@@ -63,9 +61,8 @@ class TestAltaMarcaLaCuenta:
         with app.app_context():
             assert Usuario.query.filter_by(email="pepe@test.local").one().debe_cambiar_password is True
 
-    def test_cuentas_normales_no_quedan_marcadas(self, app, cliente):
-        cliente.post("/register", data={"nombre": "Ana", "email": "ana@test.local", "password": "12345678",
-                                        "verifypassword": "12345678", "csrf_token": token_de(cliente, "/register")})
+    def test_cuentas_normales_no_quedan_marcadas(self, app):
+        crear(app, "ana@test.local", rol="administrador", debe=False)
         with app.app_context():
             assert Usuario.query.filter_by(email="ana@test.local").one().debe_cambiar_password is False
 
@@ -106,9 +103,9 @@ class TestBloqueoHastaCambiar:
         assert cl.get("/panel_periodista").status_code == 200
         assert cl.get("/cargar_noticia").status_code == 200
 
-    def test_admin_y_usuario_comun_no_se_ven_afectados(self, app, admin):
+    def test_admin_y_delegado_no_se_ven_afectados(self, app, admin):
         assert admin.get("/adminview").status_code == 200
-        crear(app, "u@test.local", rol="usuario", debe=False)
+        crear(app, "u@test.local", rol="delegado", debe=False)
         assert entrar(app, "u@test.local").get("/").status_code == 200
 
     def test_la_marca_vale_para_cualquier_rol(self, app):

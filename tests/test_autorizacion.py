@@ -1,4 +1,4 @@
-"""Autorización: cada ruta admin rechaza anónimos, usuarios comunes y periodistas."""
+"""Autorización: cada ruta admin rechaza anónimos, delegados y periodistas."""
 import pytest
 
 from conftest import _crear_usuario, _login, token_de
@@ -57,7 +57,7 @@ def test_anonimo_no_accede(cliente, metodo, ruta):
         assert "login" in r.headers["Location"].lower()
 
 
-@pytest.mark.parametrize("rol", ["usuario", "periodista"])
+@pytest.mark.parametrize("rol", ["delegado", "periodista"])
 @pytest.mark.parametrize("metodo,ruta", RUTAS_ADMIN)
 def test_rol_sin_privilegios_no_accede(app, rol, metodo, ruta):
     c = cliente_con_rol(app, rol)

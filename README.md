@@ -31,7 +31,7 @@ Las ligas de fútbol amateur gestionan una gran cantidad de información —juga
 
 - ✅ Información actualizada al instante tras cargar resultados.
 - ✅ Tabla de posiciones calculada automáticamente.
-- ✅ Notificaciones por correo electrónico al registrarse o al completarse una jornada.
+- ✅ Correo electrónico solo para enviar las credenciales a un periodista nuevo.
 - ✅ Carga masiva de jugadores mediante archivos Excel.
 - ✅ Panel de administración dedicado por rol.
 - ✅ Integración con Cloudinary para imágenes y n8n para automatizaciones.
@@ -42,10 +42,10 @@ Las ligas de fútbol amateur gestionan una gran cantidad de información —juga
 ## 🚀 Características principales
 
 ### 👥 Gestión de usuarios y autenticación
-- Registro de usuarios públicos con envío automático de email de bienvenida.
+- Sin registro público: el sitio se consulta sin cuenta y el login es solo para el equipo de la liga.
 - Login/logout con Flask-Login y sesiones seguras.
 - Contraseñas hasheadas con Werkzeug (`generate_password_hash`).
-- Tres roles diferenciados: `administrador`, `periodista`, `usuario`.
+- Roles con acceso: `administrador`, `periodista` y `delegado` (más `demo` para el modo escaparate).
 - Redirección automática al panel correspondiente según rol tras el login.
 - Decorador personalizado `@role_required` para protección de rutas por rol.
 
@@ -102,7 +102,7 @@ Las ligas de fútbol amateur gestionan una gran cantidad de información —juga
 - Carga de resultados con detalle por jugador: goles, tarjetas amarillas y tarjetas rojas.
 - Rutas separadas para cargar estadísticas de mayores e inferiores.
 - API REST interna para cargar resultados de Primera y Reserva de forma independiente.
-- Al completar una jornada, se evalúa automáticamente si todos los partidos están jugados y se envía una notificación por email a todos los usuarios registrados.
+- Al completar una jornada, se evalúa automáticamente si todos los partidos están jugados y se generan las capturas para redes.
 
 ### 🏆 Tabla de posiciones
 - Cálculo **en tiempo real** desde la base de datos (no se almacena en tabla física).
@@ -130,11 +130,9 @@ Las ligas de fútbol amateur gestionan una gran cantidad de información —juga
 - Extracción automática del ID de video de YouTube en cualquier formato de URL (watch, short, embed).
 - Visualización integrada mediante filtro Jinja2 `youtube_id`.
 
-### 📧 Correos electrónicos automáticos
-- **Bienvenida**: se envía al registrar un nuevo usuario.
+### 📧 Correos electrónicos
 - **Credenciales de periodista**: se envían al crear una cuenta de periodista.
-- **Jornada cargada**: se envía a todos los usuarios cuando una jornada queda completa.
-- Plantillas HTML personalizadas para cada tipo de email.
+- Plantilla HTML propia para el email de credenciales.
 - Configurado sobre Gmail SMTP con TLS.
 
 ### 🤖 Automatizaciones con n8n
@@ -191,7 +189,7 @@ LIF/
 │   └── templates/
 │       ├── base.html               # Template base con navegación
 │       ├── index.html              # Página principal pública
-│       ├── login.html / register.html
+│       ├── login.html
 │       ├── adminview.html          # Panel administrador
 │       ├── panelperiodista.html    # Panel periodista
 │       ├── fixture_general.html    # Vista de fixture
@@ -421,7 +419,7 @@ Crear un archivo `.env` en la raíz del proyecto con las siguientes variables:
 1. Ir a `/cargar_estadisticas_mayores` o `/cargar_estadisticas_inferiores`.
 2. Seleccionar la jornada y el partido.
 3. Ingresar goles, tarjetas amarillas y rojas por jugador.
-4. Al completar todos los partidos de la jornada, se envía email automáticamente a los usuarios.
+4. Al completar todos los partidos de la jornada se generan las capturas para redes. El público ve los resultados al instante, sin emails de aviso.
 
 ### 5. Consulta pública
 Los visitantes pueden consultar sin registrarse:
@@ -445,20 +443,21 @@ Los visitantes pueden consultar sin registrarse:
 - Contraseñas almacenadas como hash con **PBKDF2** (Werkzeug).
 - Sesiones manejadas con **Flask-Login** y cookie firmada con `SECRET_KEY`.
 - Protección de rutas privadas con el decorador `@login_required`.
-- **Login**: mensaje único ("Email o contraseña incorrectos") exista o no el email, con el mismo costo de CPU. Límite de intentos fallidos en memoria (`app/utils/rate_limit.py`): 5 por IP+email, 20 por IP y 30 por email cada 15 minutos (HTTP 429 + `Retry-After`). El registro admite 10 intentos por IP por hora. En Render se usa `ProxyFix` para tomar la IP real.
+- **Login**: mensaje único ("Email o contraseña incorrectos") exista o no el email, con el mismo costo de CPU. Límite de intentos fallidos en memoria (`app/utils/rate_limit.py`): 5 por IP+email, 20 por IP y 30 por email cada 15 minutos (HTTP 429 + `Retry-After`). Solo los roles `administrador`, `periodista`, `delegado` y `demo` pueden iniciar sesión; no existe `/register`. En Render se usa `ProxyFix` para tomar la IP real.
 - La sesión se regenera al iniciar sesión (anti fijación) y **cerrar sesión es solo por POST** con token CSRF: los enlaces "Salir" de cada tema envían el formulario oculto de `app/templates/_logout_form.html`.
 - **Cambio de contraseña obligatorio**: el periodista que crea el administrador queda con `debe_cambiar_password=True` y, hasta elegir una contraseña propia (8 a 128 caracteres, distinta de la temporal), solo puede usar `/cambiar_password` y cerrar sesión (`app/routes/cuenta.py`). Hay un límite de 5 intentos fallidos por usuario cada 15 minutos para la contraseña actual. Las cuentas anteriores a esta función no quedan marcadas.
-- Registro y alta de periodistas validan nombre, email y largo de contraseña (8 a 128).
+- El alta de periodistas valida nombre, email y largo de contraseña (8 a 128).
 
 ### Control de acceso por rol
 | Rol | Acceso |
 |---|---|
-| `usuario` | Consulta pública del sitio |
+| (sin sesión) | Consulta pública del sitio, sin cuenta |
+| `delegado` | Panel de carga en vivo de los partidos |
 | `periodista` | Panel propio + publicación de noticias y videos |
 | `administrador` | Acceso completo al sistema |
 
 - Todo el panel de administración usa `@admin_required` (rol normalizado, JSON 401/403 en `/api/`). `@role_required(*roles)` queda para el panel del periodista.
-- El rol del usuario se fija en `"usuario"` en el backend al registrarse, sin importar lo que envíe el formulario.
+- Las cuentas con rol `usuario` (de cuando existía el registro) se eliminaron con la migración `b3c9d2e7f1a4`; el login las rechaza igual.
 - Los periodistas solo son creados por el administrador desde el panel.
 
 ### Formularios y cargas del administrador
