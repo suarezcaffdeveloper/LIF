@@ -21,7 +21,7 @@ from sqlalchemy.orm import joinedload
 
 from app.database.db import db
 from app.ligas import FORMATO, LIGA
-from app.models.models import EventoPartido, Fase, Jugador, JugadorEquipo, Partido, Torneo, Usuario
+from app.models.models import Equipo, EventoPartido, Fase, Jugador, JugadorEquipo, Partido, Torneo, Usuario
 from app.utils.rate_limit import LimitadorIntentos
 
 delegado = Blueprint("delegado", __name__)
@@ -223,7 +223,8 @@ def _jugador_id_de(data):
 
 
 # ------------------------------------------------------------------ páginas
-MAX_CRUCES_OTRAS_FECHAS = 30
+MAX_JORNADAS_SIGUIENTES = 8  # cuántas jornadas posteriores se listan (cada una plegada)
+_DIAS = ("Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom")
 
 
 def _clave_cruce(p):
@@ -249,8 +250,26 @@ def _estado_partido(p):
     return "finalizado" if p.jugado else p.estado
 
 
-def _datos_cruce(partidos):
-    """Tarjeta de un cruce: los dos clubes y el estado de cada categoría."""
+def _cuando(fecha, hora, hoy):
+    """'Hoy · 16:00 hs', 'Sáb 20/12 · 16:00 hs' o 'Fecha a confirmar'."""
+    if not fecha:
+        return "Fecha a confirmar"
+    if fecha == hoy:
+        dia = "Hoy"
+    elif fecha == hoy + dt.timedelta(days=1):
+        dia = "Mañana"
+    else:
+        dia = f"{_DIAS[fecha.weekday()]} {fecha.strftime('%d/%m')}"
+    return f"{dia} · {hora.strftime('%H:%M')} hs" if hora else dia
+
+
+def _orden_cruce(p):
+    """Orden en que se juegan: primero la fase regular por fecha, después los playoffs por ronda."""
+    return (0 if p.fase_id is None else 1 + (p.fase.orden if p.fase else 0), p.jornada)
+
+
+def _datos_cruce(partidos, hoy=None):
+    """Tarjeta de un cruce: los dos clubes (con escudo) y el estado de cada categoría."""
     partidos = sorted(partidos, key=lambda p: CATEGORIAS_EN_VIVO.index(p.categoria.lower()))
     base = partidos[0]
     items = [{
@@ -262,48 +281,76 @@ def _datos_cruce(partidos):
         or next((i for i in items if i["estado"] != "finalizado"), items[0])
     fechas = [p.fecha_partido for p in partidos if p.fecha_partido]
     horas = [p.hora_partido for p in partidos if p.hora_partido]
+    fecha = min(fechas) if fechas else None
+    hora = min(horas) if horas else None
+    if any(i["estado"] == "en_juego" for i in items):
+        seccion = "en_juego"
+    elif all(i["estado"] == "finalizado" for i in items):
+        seccion = "terminado"
+    else:
+        seccion = "pendiente"
     return {
         "local": base.equipo_local.club.nombre, "visitante": base.equipo_visitante.club.nombre,
-        "fase": _fase_label(base), "fecha": min(fechas) if fechas else None, "hora": min(horas) if horas else None,
-        "partidos": items, "destino": destino["id"],
+        "escudo_local": _escudo(base.equipo_local), "escudo_visitante": _escudo(base.equipo_visitante),
+        "fase": _fase_label(base), "fecha": fecha, "hora": hora, "cuando": _cuando(fecha, hora, hoy or _hoy()),
+        "partidos": items, "destino": destino["id"], "seccion": seccion,
+        "orden": _orden_cruce(base), "ids": [p.id for p in partidos],
     }
 
 
-def _seccion_cruce(partidos, hoy):
-    if any(not p.jugado and p.estado == "en_juego" for p in partidos):
-        return "en_juego"
-    juega_hoy = any(p.fecha_partido == hoy for p in partidos)
-    if juega_hoy and any(not p.jugado for p in partidos):
-        return "de_hoy"
-    if juega_hoy:
-        return "terminados"
-    return "otras" if any(not p.jugado for p in partidos) else None
+def _agrupar_por_jornada(cruces):
+    """[{'etiqueta': 'Fecha 5', 'cruces': [...]}] respetando el orden en que se juegan."""
+    grupos = {}
+    for c in sorted(cruces, key=lambda c: (c["orden"], c["fecha"] is None, c["fecha"] or dt.date.max,
+                                           c["hora"] or dt.time.max, c["destino"])):
+        grupos.setdefault(c["orden"], {"etiqueta": c["fase"], "cruces": []})["cruces"].append(c)
+    return [grupos[k] for k in sorted(grupos)]
+
+
+def _cruce_para_retomar(en_juego):
+    """El cruce al que tiene que volver el delegado: el único en juego o, si hay varios, donde cargó goles."""
+    if not en_juego:
+        return None
+    if len(en_juego) == 1:
+        return en_juego[0]
+    ids = {i: c for c in en_juego for i in c["ids"]}
+    ultimo = (EventoPartido.query
+              .filter(EventoPartido.creado_por == current_user.id_usuario, EventoPartido.partido_id.in_(list(ids)))
+              .order_by(EventoPartido.id.desc()).first())
+    return ids[ultimo.partido_id] if ultimo else None
 
 
 @delegado.route("/delegado")
 @delegado_required
 def panel():
-    secciones = {"en_juego": [], "de_hoy": [], "terminados": [], "otras": []}
+    """Lista de cruces. Si el delegado ya está cargando un cruce, vuelve directo a él (salvo ?lista=1)."""
     torneo = _torneo_activo()
+    en_juego, proximos, siguientes, jugados = [], None, [], None
+    hoy = _hoy()
     if torneo:
-        hoy = _hoy()
         partidos = (
             Partido.query
             .filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria).in_(CATEGORIAS_EN_VIVO))
-            .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante), joinedload(Partido.fase))
-            .order_by(Partido.fecha_partido.is_(None), Partido.fecha_partido, Partido.hora_partido,
-                      Partido.jornada, Partido.id)
+            .options(joinedload(Partido.equipo_local).joinedload(Equipo.club),
+                     joinedload(Partido.equipo_visitante).joinedload(Equipo.club), joinedload(Partido.fase))
             .all()
         )
         cruces = {}
         for p in partidos:
             cruces.setdefault(_clave_cruce(p), []).append(p)
-        for grupo in cruces.values():
-            seccion = _seccion_cruce(grupo, hoy)
-            if seccion:
-                secciones[seccion].append(_datos_cruce(grupo))
-        secciones["otras"] = secciones["otras"][:MAX_CRUCES_OTRAS_FECHAS]
-    return render_template("delegado/panel.html", torneo=torneo, hoy=_hoy(), **secciones)
+        datos = [_datos_cruce(g, hoy) for g in cruces.values()]
+        en_juego = sorted((c for c in datos if c["seccion"] == "en_juego"), key=lambda c: c["destino"])
+        if request.args.get("lista") != "1":
+            retomar = _cruce_para_retomar(en_juego)
+            if retomar:
+                return redirect(url_for("delegado.pantalla_partido", partido_id=retomar["destino"]))
+        pendientes = _agrupar_por_jornada([c for c in datos if c["seccion"] == "pendiente"])
+        if pendientes:
+            proximos, siguientes = pendientes[0], pendientes[1:1 + MAX_JORNADAS_SIGUIENTES]
+        terminados = _agrupar_por_jornada([c for c in datos if c["seccion"] == "terminado"])
+        jugados = terminados[-1] if terminados else None  # la última jornada que se jugó
+    return render_template("delegado/panel.html", torneo=torneo, hoy=hoy, en_juego=en_juego,
+                           proximos=proximos, siguientes=siguientes, jugados=jugados)
 
 
 @delegado.route("/delegado/partido/<int:partido_id>")
@@ -607,8 +654,11 @@ def api_en_vivo():
                 for e in eventos:
                     if e.equipo_id != equipo_id:
                         continue
-                    nombre = e.jugador.apellido if e.jugador else "Sin identificar"
-                    items.append(f"{nombre} (en contra)" if e.tipo == "gol_contra" else nombre)
+                    if e.tipo == "gol_contra":
+                        # En contra: no se identifica quién fue; si igual hay nombre cargado, se muestra.
+                        items.append(f"{e.jugador.apellido} (en contra)" if e.jugador else "En contra")
+                    else:
+                        items.append(e.jugador.apellido if e.jugador else "Sin identificar")
                 return items
 
             partidos.append({

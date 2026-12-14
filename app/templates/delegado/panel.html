@@ -8,61 +8,97 @@
 
 {% block extra_head %}<link rel="stylesheet" href="{{ url_for('static', filename='delegado/delegado.css') }}">{% endblock %}
 
+{# Una tarjeta = un cruce (Primera + Reserva juntas). Toda la tarjeta es el botón. #}
 {% macro tarjeta(c) %}
-<a class="ad-card dg-cruce" href="{{ url_for('delegado.pantalla_partido', partido_id=c.destino) }}">
+{% set vivo = c.seccion == 'en_juego' %}
+<a class="ad-card dg-cruce{% if vivo %} is-vivo{% elif c.seccion == 'terminado' %} is-fin{% endif %}" href="{{ url_for('delegado.pantalla_partido', partido_id=c.destino) }}">
   <div class="dg-cruce-top">
-    <span>{{ c.fase }}</span>
-    <span>{% if c.fecha %}{{ c.fecha.strftime('%d/%m') }}{% else %}Fecha a confirmar{% endif %}{% if c.hora %} · {{ c.hora.strftime('%H:%M') }} hs{% endif %}</span>
+    <span class="dg-cuando">{% if c.fecha == hoy %}<b>{{ c.cuando }}</b>{% else %}{{ c.cuando }}{% endif %}</span>
+    {% if vivo %}<span class="dg-envivo"><span class="ad-punto"></span>En juego</span>{% endif %}
   </div>
   <div class="dg-cruce-eq">
-    <strong>{{ c.local }}</strong>
-    <span class="dg-cruce-vs">vs</span>
-    <strong>{{ c.visitante }}</strong>
+    <div class="dg-club">
+      <img src="{{ c.escudo_local }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/escudos/predeterminada.png'">
+      <strong>{{ c.local }}</strong>
+    </div>
+    <span class="dg-cruce-vs">VS</span>
+    <div class="dg-club">
+      <img src="{{ c.escudo_visitante }}" alt="" loading="lazy" onerror="this.onerror=null;this.src='/static/escudos/predeterminada.png'">
+      <strong>{{ c.visitante }}</strong>
+    </div>
   </div>
-  <div class="dg-cruce-estados">
-    {% for p in c.partidos %}
-      {% if p.estado == 'en_juego' %}
-        <span class="ad-badge ad-badge-danger"><span class="ad-punto"></span>{{ p.categoria }} · En juego</span>
-      {% elif p.estado == 'finalizado' %}
-        <span class="ad-badge ad-badge-ok">{{ p.categoria }} · {{ p.goles_local }}-{{ p.goles_visitante }}</span>
-      {% else %}
-        <span class="ad-badge">{{ p.categoria }} · Sin empezar</span>
-      {% endif %}
-    {% endfor %}
+  <div class="dg-cruce-pie">
+    <div class="dg-cruce-estados">
+      {% for p in c.partidos %}
+        {% if p.estado == 'en_juego' %}
+          <span class="dg-est vivo">{{ p.categoria }} · En juego</span>
+        {% elif p.estado == 'finalizado' %}
+          <span class="dg-est fin">{{ p.categoria }} · {{ p.goles_local }}-{{ p.goles_visitante }}</span>
+        {% else %}
+          <span class="dg-est">{{ p.categoria }} · Sin empezar</span>
+        {% endif %}
+      {% endfor %}
+    </div>
+    <span class="dg-cta">{% if vivo %}Continuar{% elif c.seccion == 'terminado' %}Ver{% else %}Abrir{% endif %}<svg class="ad-i"><use href="#i-flecha"/></svg></span>
   </div>
 </a>
 {% endmacro %}
 
-{% macro seccion(titulo, lista) %}
-  {% if lista %}
-  <section class="ad-seccion dg-seccion">
-    <h2>{{ titulo }}</h2>
-    <div class="dg-cruces">{% for c in lista %}{{ tarjeta(c) }}{% endfor %}</div>
-  </section>
-  {% endif %}
-{% endmacro %}
-
 {% block content %}
+<div class="dg-lista-cruces">
 {% if not torneo %}
   <div class="ad-vacio"><strong>No hay un torneo activo</strong>Avisale al administrador.</div>
-{% elif not (en_juego or de_hoy or terminados or otras) %}
+{% elif not (en_juego or proximos or jugados) %}
   <div class="ad-vacio"><strong>No hay cruces para cargar</strong>Cuando se programen partidos de Primera o Reserva van a aparecer acá.</div>
 {% else %}
-  {{ seccion('En juego ahora', en_juego) }}
-  {{ seccion('Hoy', de_hoy) }}
-  {{ seccion('Terminados hoy', terminados) }}
-  {% if otras %}
-  <details class="dg-otras">
-    <summary>Otras fechas ({{ otras|length }})</summary>
-    <div class="dg-cruces">{% for c in otras %}{{ tarjeta(c) }}{% endfor %}</div>
+
+  {% if en_juego %}
+  <section class="dg-bloque" aria-labelledby="dg-t-vivo">
+    <h2 class="dg-tit vivo" id="dg-t-vivo"><span class="ad-punto"></span>En juego ahora<span class="dg-n">{{ en_juego|length }}</span></h2>
+    <div class="dg-cruces">{% for c in en_juego %}{{ tarjeta(c) }}{% endfor %}</div>
+  </section>
+  {% endif %}
+
+  {% if proximos %}
+  <section class="dg-bloque" aria-labelledby="dg-t-prox">
+    <h2 class="dg-tit" id="dg-t-prox">Próximos cruces<span class="dg-jornada">{{ proximos.etiqueta }}</span><span class="dg-n">{{ proximos.cruces|length }}</span></h2>
+    <p class="dg-nota">Se juegan en orden. Si hoy se adelanta alguno de más abajo, elegilo en “Más adelante”.</p>
+    <div class="dg-cruces">{% for c in proximos.cruces %}{{ tarjeta(c) }}{% endfor %}</div>
+  </section>
+  {% elif not en_juego %}
+  <div class="ad-vacio"><strong>No quedan cruces por jugar</strong>Ya se cargaron todos los partidos programados.</div>
+  {% endif %}
+
+  {% if siguientes %}
+  <div class="dg-div" role="separator"><span>Más adelante</span></div>
+  <div class="dg-grupos">
+    {% for g in siguientes %}
+    <details class="dg-grupo">
+      <summary><span class="dg-g-nom">{{ g.etiqueta }}</span><span class="dg-g-n">{{ g.cruces|length }} cruce{{ 's' if g.cruces|length != 1 }}</span><svg class="ad-i dg-chev"><use href="#i-flecha"/></svg></summary>
+      <div class="dg-cruces">{% for c in g.cruces %}{{ tarjeta(c) }}{% endfor %}</div>
+    </details>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  {% if jugados %}
+  <details class="dg-grupo dg-jugados">
+    <summary><span class="dg-g-nom">Ya jugados · {{ jugados.etiqueta }}</span><span class="dg-g-n">{{ jugados.cruces|length }} cruce{{ 's' if jugados.cruces|length != 1 }}</span><svg class="ad-i dg-chev"><use href="#i-flecha"/></svg></summary>
+    <div class="dg-cruces">{% for c in jugados.cruces %}{{ tarjeta(c) }}{% endfor %}</div>
   </details>
   {% endif %}
+
 {% endif %}
+</div>
 {% endblock %}
 
 {% block scripts %}
 <script>
-  // Se refresca solo para ver los partidos que otros delegados van iniciando.
-  setInterval(function () { if (!document.hidden) location.reload(); }, 45000);
+  // Se refresca solo para ver los partidos que otros delegados van iniciando
+  // (no si hay una jornada desplegada: se perdería lo que estás mirando).
+  setInterval(function () {
+    if (document.hidden || document.querySelector('details[open]')) return;
+    location.replace(location.pathname + '?lista=1');
+  }, 45000);
 </script>
 {% endblock %}

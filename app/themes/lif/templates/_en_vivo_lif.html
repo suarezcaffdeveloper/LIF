@@ -1,0 +1,129 @@
+{#- Partidos en juego ahora (los carga el delegado desde su celular). Versión del tema LIF: sección clara sobre
+    crema, justo después del hero oscuro. Arranca oculta y se muestra solo si hay partidos jugándose; se
+    actualiza sola cada 10 s consultando /api/en_vivo (sin caché). Los demás temas usan _en_vivo.html. -#}
+<section id="en-vivo" class="evl" aria-label="Partidos en vivo" hidden>
+  <div class="evl-ghost" aria-hidden="true">En vivo</div>
+  <div class="wrap evl-in">
+    <header class="evl-head">
+      <div>
+        <span class="eyebrow evl-eyebrow"><span class="evl-dot" aria-hidden="true"></span>Ahora mismo en la cancha</span>
+        <h2>Partidos <em>en vivo</em></h2>
+      </div>
+      <div class="evl-meta">
+        <span class="evl-count" id="ev-cuenta"></span>
+        <span class="evl-auto">Se actualiza solo, sin recargar</span>
+      </div>
+    </header>
+    <div id="ev-lista" class="evl-lista" aria-live="polite"></div>
+  </div>
+</section>
+<style>
+.evl{--evl-azul-txt:color-mix(in srgb,var(--azul) 78%,#000);--evl-live:#B3403F;position:relative;overflow:hidden;
+  background:radial-gradient(60% 120% at 82% -20%,var(--azul-tenue),transparent 70%),var(--crema);
+  border-top:3px solid var(--azul);padding:56px 0 64px;color:var(--tinta)}
+.evl[hidden]{display:none}
+.evl-ghost{position:absolute;right:-20px;top:-26px;font-family:'Barlow Condensed',sans-serif;font-weight:800;text-transform:uppercase;
+  font-size:clamp(110px,18vw,250px);line-height:1;color:var(--azul);opacity:.09;filter:blur(7px);white-space:nowrap;pointer-events:none;user-select:none}
+.evl-in{position:relative}
+.evl-head{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 24px;margin-bottom:34px}
+.evl-eyebrow{display:flex;align-items:center;gap:12px}
+.evl-head h2{font-weight:700;font-size:clamp(40px,7vw,64px);letter-spacing:.02em;color:var(--tinta)}
+.evl-head h2 em{font-style:normal;color:var(--evl-azul-txt)}
+.evl-dot{width:10px;height:10px;border-radius:50%;background:var(--evl-live);flex:none;animation:evlp 1.6s infinite}
+@keyframes evlp{0%{box-shadow:0 0 0 0 rgba(179,64,63,.6)}70%,100%{box-shadow:0 0 0 12px rgba(179,64,63,0)}}
+.evl-meta{display:flex;flex-direction:column;align-items:flex-end;gap:8px;padding-bottom:6px}
+.evl-count{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;letter-spacing:.14em;font-size:15px;
+  color:var(--tinta);border:1px solid var(--linea-fuerte);border-radius:999px;padding:7px 18px}
+.evl-auto{font-size:13px;color:var(--tinta-dim)}
+.evl-lista{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.evl-card{display:flex;flex-direction:column;background:var(--papel);border:1px solid var(--linea);border-radius:16px;padding:14px 16px 12px;
+  box-shadow:0 18px 32px -22px rgba(14,16,19,.55)}
+.evl-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px}
+.evl-chip{display:inline-flex;align-items:center;gap:8px;background:var(--evl-live);color:#fff;font-family:'Barlow Condensed',sans-serif;
+  text-transform:uppercase;font-weight:700;font-size:11px;letter-spacing:.16em;padding:4px 11px;border-radius:999px}
+.evl-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.evl-cat{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:13px;letter-spacing:.14em;color:var(--tinta-dim);text-align:right}
+.evl-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px}
+.evl-eq{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
+.evl-eq img{width:42px;height:42px;object-fit:contain}
+.evl-eq span{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;font-size:15px;letter-spacing:.04em;line-height:1.1;overflow-wrap:anywhere}
+.evl-res{display:flex;align-items:center;gap:8px;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:48px;line-height:1;
+  background:var(--crema-2);border-radius:12px;padding:4px 12px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.evl-res i{font-style:normal;font-size:28px;color:var(--evl-azul-txt)}
+.evl-res.sube{animation:evls .9s ease-out}
+@keyframes evls{0%{background:var(--azul);color:#fff}100%{background:var(--crema-2)}}
+.evl-gol{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;margin-top:12px;padding-top:10px;border-top:1px solid var(--linea);
+  font-size:13px;line-height:1.5;color:#3B3F45}
+.evl-gol ul{list-style:none;margin:0;padding:0}
+.evl-gol li::before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--evl-azul-txt);margin-right:8px;vertical-align:middle}
+.evl-gol div:last-child{text-align:right}
+.evl-gol b{font-weight:600;color:var(--tinta)}
+.evl-gol div:last-child li::before{display:none}
+.evl-gol div:last-child li::after{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--evl-azul-txt);margin-left:8px;vertical-align:middle}
+@media(max-width:1023px){.evl-lista{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:699px){.evl-lista{grid-template-columns:1fr}}
+@media(max-width:899px){
+  .evl{padding:36px 0 40px}
+  .evl-head{margin-bottom:22px}
+  .evl-meta{flex-direction:row;align-items:center;justify-content:space-between;width:100%;padding-bottom:0}
+  .evl-count{padding:4px 14px;font-size:13px}
+  .evl-res{font-size:52px;padding:4px 10px}
+  .evl-res i{font-size:30px}
+}
+@media (prefers-reduced-motion:reduce){.evl-dot,.evl-res.sube{animation:none}}
+</style>
+<script>
+(function () {
+  var sec = document.getElementById("en-vivo"), lista = document.getElementById("ev-lista"), cuenta = document.getElementById("ev-cuenta");
+  if (!sec || !lista || !window.fetch) return;
+  var ultimo = "", marcador = {}, esc = function (v) {
+    return String(v == null ? "" : v).replace(/[&<>"']/g, function (c) {
+      return {"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"}[c];
+    });
+  };
+  // Un mismo goleador con varios goles aparece una sola vez: "Suarez x2".
+  function goles(arr) {
+    var orden = [], cuenta = {};
+    arr.forEach(function (g) { if (!(g in cuenta)) { cuenta[g] = 0; orden.push(g); } cuenta[g]++; });
+    return "<ul>" + orden.map(function (g) {
+      return "<li>" + esc(g) + (cuenta[g] > 1 ? " <b>x" + cuenta[g] + "</b>" : "") + "</li>";
+    }).join("") + "</ul>";
+  }
+  function equipo(e) {
+    return '<div class="evl-eq"><img src="' + esc(e.escudo) + '" alt="" loading="lazy" onerror="this.onerror=null;this.src=\'/static/escudos/predeterminada.png\'"><span>' + esc(e.nombre) + "</span></div>";
+  }
+  function pintar(partidos) {
+    var firma = JSON.stringify(partidos);
+    if (firma === ultimo) return;
+    ultimo = firma;
+    if (!partidos.length) { sec.hidden = true; lista.innerHTML = ""; marcador = {}; return; }
+    var nuevo = {};
+    lista.innerHTML = partidos.map(function (p) {
+      var m = p.local.goles + "-" + p.visitante.goles;
+      nuevo[p.id] = m;
+      // Si el marcador cambió desde la última consulta, la caja del resultado destella un momento.
+      var sube = marcador[p.id] !== undefined && marcador[p.id] !== m ? " sube" : "";
+      return '<article class="evl-card"><div class="evl-top"><span class="evl-chip">En vivo</span><span class="evl-cat">' + esc(p.categoria) + " · " + esc(p.fase) + "</span></div>" +
+        '<div class="evl-row">' + equipo(p.local) +
+        '<div class="evl-res' + sube + '" aria-label="' + esc(p.local.nombre) + " " + p.local.goles + ", " + esc(p.visitante.nombre) + " " + p.visitante.goles + '">' +
+        "<span>" + p.local.goles + "</span><i>-</i><span>" + p.visitante.goles + "</span></div>" + equipo(p.visitante) + "</div>" +
+        ((p.goles_local.length || p.goles_visitante.length)
+          ? '<div class="evl-gol"><div>' + goles(p.goles_local) + "</div><div>" + goles(p.goles_visitante) + "</div></div>" : "") +
+        "</article>";
+    }).join("");
+    marcador = nuevo;
+    cuenta.textContent = partidos.length + (partidos.length === 1 ? " partido en juego" : " partidos en juego");
+    sec.hidden = false;
+  }
+  function consultar() {
+    if (document.hidden) return;
+    fetch("/api/en_vivo", { cache: "no-store", credentials: "same-origin" })
+      .then(function (r) { return r.ok ? r.json() : null; })
+      .then(function (j) { if (j && j.partidos) pintar(j.partidos); })
+      .catch(function () { /* sin señal: se deja lo último que se vio */ });
+  }
+  consultar();
+  setInterval(consultar, 10000);
+  document.addEventListener("visibilitychange", consultar);
+})();
+</script>

@@ -54,6 +54,18 @@
   function aviso(texto, error) {
     if (window.ElTablonAdmin) window.ElTablonAdmin.aviso(error ? "danger" : "success", texto, error ? 5000 : 2500);
   }
+  function ico(n) {
+    var d = {
+      balon: '<circle cx="12" cy="12" r="9"/><path d="M12 8l3.5 2.5-1.3 4h-4.4l-1.3-4z"/><path d="M12 3v5M20 9.5l-4.5 1M17.5 19l-3.3-4.5M6.5 19l3.3-4.5M4 9.5l4.5 1"/>',
+      mas: '<path d="M12 5v14M5 12h14"/>',
+      play: '<path d="M7 5l12 7-12 7z"/>',
+      reloj: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
+      alerta: '<path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17.5v.01"/>',
+      sigue: '<path d="M9 6l6 6-6 6"/>',
+      cerrar: '<path d="M6 6l12 12M18 6L6 18"/>'
+    }[n];
+    return '<svg class="dg-i" viewBox="0 0 24 24" aria-hidden="true">' + d + "</svg>";
+  }
   function vibrar() { if (navigator.vibrate) navigator.vibrate(30); }
 
   function pedir(url, metodo, cuerpo) {
@@ -179,20 +191,27 @@
   });
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && !hoja.hidden) cerrarHoja(); });
 
-  function elegirJugador(titulo, lista, alElegir, permitirSinIdentificar) {
+  // opts: { sinIdentificar: bool, enContra: "texto" | null }. Devuelve: null (sin identificar), "gc" (en contra) o el id.
+  function elegirJugador(titulo, lista, alElegir, opts, nombreEquipo) {
+    opts = opts || {};
     abrirHoja(titulo);
-    var html = '<input class="dg-buscar" type="search" id="dg-q" placeholder="Buscar jugador…" autocomplete="off" enterkeyhint="search">';
-    if (permitirSinIdentificar) {
-      html += '<button type="button" class="dg-jug sin" data-j="">Sin identificar (lo completo después)</button>';
+    var html = "";
+    if (opts.sinIdentificar || opts.enContra) {
+      html += '<div class="dg-opc">';
+      if (opts.sinIdentificar) html += '<button type="button" class="dg-op" data-j="">Sin identificar<small>Lo completo después</small></button>';
+      if (opts.enContra) html += '<button type="button" class="dg-op" data-j="gc">Gol en contra<small>' + esc(opts.enContra) + "</small></button>";
+      html += "</div>";
     }
-    html += '<div id="dg-jugs"></div>';
+    html += '<h3 class="dg-sub">Jugadores de ' + esc(nombreEquipo) + "</h3>" +
+            '<input class="dg-buscar" type="search" id="dg-q" placeholder="Buscar jugador…" autocomplete="off" enterkeyhint="search">' +
+            '<div id="dg-jugs"></div>';
     hojaCuerpo.innerHTML = html;
     var cont = document.getElementById("dg-jugs");
     function pintar(q) {
       q = (q || "").trim().toLowerCase();
       var filas = lista.filter(function (j) { return !q || j.nombre.toLowerCase().indexOf(q) !== -1; });
       cont.innerHTML = filas.length
-        ? filas.map(function (j) { return '<button type="button" class="dg-jug" data-j="' + j.id + '">' + esc(j.nombre) + "</button>"; }).join("")
+        ? filas.map(function (j) { return '<button type="button" class="dg-jug" data-j="' + j.id + '"><span>' + esc(j.nombre) + "</span>" + ico("sigue") + "</button>"; }).join("")
         : '<p class="dg-jug-vacio">' + (lista.length ? "Ningún jugador coincide." : "Este equipo no tiene jugadores cargados.") + "</p>";
     }
     pintar("");
@@ -202,7 +221,7 @@
       if (!b) return;
       var v = b.getAttribute("data-j");
       cerrarHoja();
-      alElegir(v === "" ? null : parseInt(v, 10));
+      alElegir(v === "" ? null : v === "gc" ? "gc" : parseInt(v, 10));
     };
   }
 
@@ -216,23 +235,26 @@
 
   /* ---------------------------------------------------------- flujo de cada botón */
   function equipo(lado) { return lado === "local" ? S.local : S.visitante; }
+  function rival(lado) { return lado === "local" ? "visitante" : "local"; }
 
-  function pedirGol(lado, tipo) {
+  // Gol de un equipo: el jugador que lo hizo, "sin identificar" o gol en contra del rival.
+  // Un gol en contra no identifica a nadie: se manda como gol_contra del lado rival (suma para este equipo).
+  function pedirGol(lado) {
     var eq = equipo(lado);
-    var titulo = tipo === "gol" ? "Gol de " + eq.nombre : "Gol en contra de " + eq.nombre;
-    elegirJugador(titulo, jugadores[lado] || [], function (jid) { encolar(tipo, lado, jid); }, true);
+    elegirJugador("Gol de " + eq.nombre, jugadores[lado] || [], function (v) {
+      if (v === "gc") encolar("gol_contra", rival(lado), null);
+      else encolar("gol", lado, v);
+    }, { sinIdentificar: true, enContra: "Lo hizo un jugador de " + equipo(rival(lado)).nombre }, eq.nombre);
   }
 
   function cambiarAutor(eventoId) {
     var ev = S.eventos.filter(function (e) { return e.id === eventoId; })[0];
-    if (!ev) return;
-    // El autor juega en el equipo al que suma el gol; en un gol en contra, en el rival.
-    var ladoAutor = ev.tipo === "gol" ? ev.lado : (ev.lado === "local" ? "visitante" : "local");
-    elegirJugador("¿Quién lo hizo?", jugadores[ladoAutor] || [], function (jid) {
+    if (!ev || ev.tipo !== "gol") return;
+    elegirJugador("¿Quién hizo el gol?", jugadores[ev.lado] || [], function (jid) {
       accion(BASE + "/evento/" + eventoId + "/autor", { jugador_id: jid }).then(function (r) {
         if (r && !r.body.success && r.status !== 401) aviso(errorDe(r), true);
       });
-    }, ev.tipo === "gol_contra");
+    }, {}, equipo(ev.lado).nombre);
   }
 
   function anularGol(eventoId) {
@@ -297,32 +319,33 @@
   /* ---------------------------------------------------------- dibujo */
   function filaEvento(ev, editable) {
     var eq = ev.lado === "local" ? S.local : S.visitante;
+    var enContra = ev.tipo === "gol_contra";
     var texto, sub;
-    if (ev.tipo === "gol") {
+    if (enContra) {
+      texto = "Gol en contra" + (ev.jugador ? " · " + esc(ev.jugador) : "");
+      sub = "Suma para " + esc(eq.nombre);
+    } else {
       texto = ev.jugador ? esc(ev.jugador) : '<span class="sinautor">Sin identificar</span>';
       sub = "Gol de " + esc(eq.nombre);
-    } else {
-      texto = "Gol en contra: " + (ev.jugador ? esc(ev.jugador) : '<span class="sinautor">sin identificar</span>');
-      sub = "Suma para " + esc(eq.nombre);
     }
     var h = hora(ev.hora);
     var acc = "";
     if (editable) {
-      acc = '<div class="dg-ev-acc"><button type="button" data-act="autor" data-id="' + ev.id + '">' +
-            (ev.jugador ? "Cambiar jugador" : "Elegir jugador") + '</button>' +
+      acc = '<div class="dg-ev-acc">' +
+            (enContra ? "" : '<button type="button" data-act="autor" data-id="' + ev.id + '">' + (ev.jugador ? "Cambiar jugador" : "Elegir jugador") + "</button>") +
             '<button type="button" class="anular" data-act="anular" data-id="' + ev.id + '">Anular</button></div>';
     }
-    return '<li class="dg-ev ' + (ev.lado === "visitante" ? "visit" : "") + '"><span class="ico">⚽</span>' +
-           "<div><b>" + texto + "</b><small>" + sub + (h ? " · " + h : "") + "</small></div>" + acc + "</li>";
+    return '<li class="dg-ev ' + (ev.lado === "visitante" ? "visit" : "") + '"><div class="dg-ev-cab"><span class="ico">' + ico("balon") + "</span>" +
+           "<div><b>" + texto + "</b><small>" + sub + "</small></div>" + (h ? '<span class="dg-ev-hora">' + h + "</span>" : "<span></span>") + "</div>" + acc + "</li>";
   }
 
   function filaPendiente(it) {
-    var eq = equipo(it.lado);
+    var eq = equipo(lado_que_suma(it));
     var nombre = null;
     (jugadores[it.lado] || []).forEach(function (j) { if (j.id === it.jugador_id) nombre = j.nombre; });
-    var txt = it.k === "gol" ? "Gol de " + esc(eq.nombre) : "Gol en contra de " + esc(eq.nombre);
-    return '<li class="dg-ev pendiente ' + (lado_que_suma(it) === "visitante" ? "visit" : "") + '"><span class="ico">⏳</span>' +
-           "<div><b>" + (nombre ? esc(nombre) : "Sin identificar") + "</b><small>" + txt + " · enviando…</small></div></li>";
+    var titulo = it.k === "gol_contra" ? "Gol en contra" : (nombre ? esc(nombre) : "Sin identificar");
+    return '<li class="dg-ev pendiente ' + (lado_que_suma(it) === "visitante" ? "visit" : "") + '"><div class="dg-ev-cab"><span class="ico">' + ico("reloj") + "</span>" +
+           "<div><b>" + titulo + "</b><small>Gol de " + esc(eq.nombre) + " · enviando…</small></div><span></span></div></li>";
   }
 
   function render() {
@@ -332,54 +355,51 @@
     var pl = pendientes("local"), pv = pendientes("visitante");
     var gl = S.local.goles + pl, gv = S.visitante.goles + pv;
 
-    var h = '<div class="dg-bar"><span class="ad-badge ad-badge-acento">' + esc(S.categoria) + "</span>" +
-            '<span class="dg-estado ' + (vivo ? "vivo" : "") + '">' + (fin ? "FINALIZADO" : vivo ? "EN JUEGO" : "SIN EMPEZAR") + "</span></div>";
-
-    h += '<section class="dg-marcador" aria-label="Marcador">' +
-         '<div class="dg-eq"><img src="' + esc(S.local.escudo) + '" alt="" onerror="this.onerror=null;this.src=\'/static/escudos/predeterminada.png\'"><span>' + esc(S.local.nombre) + "</span></div>" +
-         '<div class="dg-goles" aria-live="polite"><span class="' + (pl ? "pend" : "") + '">' + gl + "</span><i>-</i><span class=\"" + (pv ? "pend" : "") + '">' + gv + "</span></div>" +
-         '<div class="dg-eq"><img src="' + esc(S.visitante.escudo) + '" alt="" onerror="this.onerror=null;this.src=\'/static/escudos/predeterminada.png\'"><span>' + esc(S.visitante.nombre) + "</span></div></section>";
-    h += '<div class="dg-meta">' + esc(S.fase) + (S.hora ? " · " + esc(S.hora) + " hs" : "") + "</div>";
+    var h = '<section class="dg-marcador" aria-label="Marcador">' +
+            '<div class="dg-mtop"><span class="dg-cat">' + esc(S.categoria) + '</span>' +
+            '<span class="dg-estado ' + (vivo ? "vivo" : "") + '">' + (fin ? "FINALIZADO" : vivo ? "EN JUEGO" : "SIN EMPEZAR") + "</span></div>" +
+            '<div class="dg-mrow">' +
+            '<div class="dg-eq"><img src="' + esc(S.local.escudo) + '" alt="" onerror="this.onerror=null;this.src=\'/static/escudos/predeterminada.png\'"><span>' + esc(S.local.nombre) + "</span></div>" +
+            '<div class="dg-goles" aria-live="polite"><span class="' + (pl ? "pend" : "") + '">' + gl + "</span><i>-</i><span class=\"" + (pv ? "pend" : "") + '">' + gv + "</span></div>" +
+            '<div class="dg-eq"><img src="' + esc(S.visitante.escudo) + '" alt="" onerror="this.onerror=null;this.src=\'/static/escudos/predeterminada.png\'"><span>' + esc(S.visitante.nombre) + "</span></div></div>" +
+            '<div class="dg-meta">' + esc(S.fase) + (S.hora ? " · " + esc(S.hora) + " hs" : "") + "</div></section>";
 
     if (sesionVencida) {
-      h += '<div class="dg-aviso err">Se cerró tu sesión. Los goles pendientes quedan guardados en este celular. ' +
-           '<a href="/login">Volver a iniciar sesión</a></div>';
+      h += '<div class="dg-aviso err">' + ico("alerta") + '<span>Se cerró tu sesión. Los goles pendientes quedan guardados en este celular. ' +
+           '<a href="/login">Volver a iniciar sesión</a></span></div>';
     } else if (cola.length) {
-      h += '<div class="dg-aviso warn">⏳ ' + cola.length + " gol" + (cola.length > 1 ? "es" : "") + " sin enviar" +
-           (sinRed ? ": sin señal. Se reintenta solo." : "…") + "</div>";
+      h += '<div class="dg-aviso warn">' + ico("reloj") + "<span>" + cola.length + " gol" + (cola.length > 1 ? "es" : "") + " sin enviar" +
+           (sinRed ? ": sin señal. Se reintenta solo." : "…") + "</span></div>";
     } else if (sinRed) {
-      h += '<div class="dg-aviso warn">Sin señal. Lo que ves puede estar desactualizado.</div>';
+      h += '<div class="dg-aviso warn">' + ico("alerta") + "<span>Sin señal. Lo que ves puede estar desactualizado.</span></div>";
     }
 
     if (fin) {
-      h += '<div class="dg-aviso warn">Partido finalizado. Si hay algún error, avisale al administrador.</div>';
+      h += '<div class="dg-aviso warn">' + ico("alerta") + "<span>Partido finalizado. Si hay algún error, avisale al administrador.</span></div>";
     } else if (!vivo) {
-      h += '<button type="button" class="ad-btn ad-btn-primario dg-grande" data-act="iniciar"' + (ocupado ? " disabled" : "") + ">▶ Iniciar partido</button>";
+      h += '<button type="button" class="ad-btn ad-btn-primario dg-grande" data-act="iniciar"' + (ocupado ? " disabled" : "") + ">" + ico("play") + "Iniciar partido</button>";
     } else {
       h += '<div class="dg-acciones">' +
-           '<button type="button" class="dg-gol" data-act="gol" data-lado="local">⚽ GOL<small>' + esc(S.local.nombre) + "</small></button>" +
-           '<button type="button" class="dg-gol" data-act="gol" data-lado="visitante">⚽ GOL<small>' + esc(S.visitante.nombre) + "</small></button></div>" +
-           '<div class="dg-sec">' +
-           '<button type="button" class="ad-btn" data-act="gc" data-lado="local">Gol en contra de ' + esc(S.local.nombre) + "</button>" +
-           '<button type="button" class="ad-btn" data-act="gc" data-lado="visitante">Gol en contra de ' + esc(S.visitante.nombre) + "</button></div>";
+           '<button type="button" class="dg-gol" data-act="gol" data-lado="local"><small>' + esc(S.local.nombre) + "</small><b>" + ico("mas") + "GOL</b></button>" +
+           '<button type="button" class="dg-gol" data-act="gol" data-lado="visitante"><small>' + esc(S.visitante.nombre) + "</small><b>" + ico("mas") + "GOL</b></button></div>";
       if (S.sin_autor > 0) {
-        h += '<div class="dg-aviso warn">⚠ ' + S.sin_autor + " gol" + (S.sin_autor > 1 ? "es" : "") +
-             " sin goleador. Tocá “Elegir jugador” en el gol para completarlo antes de finalizar.</div>";
+        h += '<div class="dg-aviso warn">' + ico("alerta") + "<span>" + S.sin_autor + " gol" + (S.sin_autor > 1 ? "es" : "") +
+             " sin goleador. Tocá “Elegir jugador” en el gol para completarlo antes de finalizar.</span></div>";
       }
     }
 
     if (S.eventos.length || cola.length) {
-      h += '<h2 class="dg-h2">Goles</h2><ul class="dg-lista">';
+      h += '<h2 class="dg-h2"><span>Goles</span><span>' + (S.eventos.length + cola.length) + "</span></h2><ul class=\"dg-lista\">";
       cola.slice().reverse().forEach(function (it) { h += filaPendiente(it); });
       S.eventos.slice().reverse().forEach(function (ev) { h += filaEvento(ev, vivo && !ocupado); });
       h += "</ul>";
     } else if (vivo) {
-      h += '<p class="dg-vacio" style="text-align:center">Todavía no hay goles.</p>';
+      h += '<p class="dg-vacio" style="text-align:center;margin:6px 0">Todavía no hay goles.</p>';
       h += '<div class="dg-sec"><button type="button" class="ad-btn" data-act="cancelar-inicio">Cancelar inicio</button></div>';
     }
 
     if (vivo) {
-      h += '<div class="dg-fin"><button type="button" class="ad-btn ad-btn-peligro dg-grande" data-act="finalizar"' + (ocupado ? " disabled" : "") + ">Finalizar partido</button></div>";
+      h += '<div class="dg-fin"><button type="button" class="dg-final" data-act="finalizar"' + (ocupado ? " disabled" : "") + ">Finalizar partido</button></div>";
     }
 
     var nueva = h;
@@ -394,8 +414,7 @@
     var act = b.getAttribute("data-act");
     var lado = b.getAttribute("data-lado");
     var id = parseInt(b.getAttribute("data-id"), 10);
-    if (act === "gol") pedirGol(lado, "gol");
-    else if (act === "gc") pedirGol(lado, "gol_contra");
+    if (act === "gol") pedirGol(lado);
     else if (act === "autor") cambiarAutor(id);
     else if (act === "anular") anularGol(id);
     else if (act === "iniciar") iniciar();

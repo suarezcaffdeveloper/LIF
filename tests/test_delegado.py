@@ -61,7 +61,7 @@ def del_cli(app):
 
 
 def post(c, ruta, payload=None):
-    return c.post(ruta, json=payload or {}, headers={"X-CSRFToken": token_de(c, "/delegado")})
+    return c.post(ruta, json=payload or {}, headers={"X-CSRFToken": token_de(c, "/delegado?lista=1")})
 
 
 _n = {"i": 0}
@@ -352,7 +352,7 @@ class TestEnVivoPublico:
         p = datos[0]
         assert p["local"]["goles"] == 1 and p["visitante"]["goles"] == 1
         assert p["goles_local"] == [f"A{mundo['j_a0']}"]
-        assert p["goles_visitante"] == ["Sin identificar (en contra)"]
+        assert p["goles_visitante"] == ["En contra"]
         assert "no-store" in c.get("/api/en_vivo").headers["Cache-Control"]
 
     def test_desaparece_al_finalizar(self, app, del_cli, mundo):
@@ -448,24 +448,38 @@ class TestPanelDeCruces:
         assert "Quinta" not in html  # inferiores no se cargan en vivo
         assert "Club A" in html and "Club B" in html
 
-    def test_la_tarjeta_abre_el_partido_en_juego(self, del_cli, mundo):
+    def test_la_tarjeta_abre_el_partido_sin_empezar(self, del_cli, mundo):
         html = del_cli.get("/delegado").get_data(as_text=True)
         assert f"/delegado/partido/{mundo['p_primera']}" in html  # sin nada en juego: el primero sin terminar
+        assert "Próximos cruces" in html and "Fecha 1" in html
+
+    def test_cruce_en_juego_se_retoma_solo(self, del_cli, mundo):
         iniciar(del_cli, mundo, "reserva")
-        html = del_cli.get("/delegado").get_data(as_text=True)
+        r = del_cli.get("/delegado")
+        assert r.status_code == 302 and r.headers["Location"].endswith(f"/delegado/partido/{mundo['p_reserva']}")
+        # Con ?lista=1 se ve la lista igual (es lo que usa el botón "← Cruces").
+        html = del_cli.get("/delegado?lista=1").get_data(as_text=True)
         assert "En juego ahora" in html and f"/delegado/partido/{mundo['p_reserva']}" in html
 
-    def test_cruce_terminado_va_a_su_seccion(self, app, del_cli, mundo):
-        import datetime as dt
-        with app.app_context():
-            for cat in ("primera", "reserva"):
-                db.session.get(Partido, mundo[f"p_{cat}"]).fecha_partido = dt.date.today()
-            db.session.commit()
+    def test_cruce_terminado_va_a_ya_jugados(self, del_cli, mundo):
         for cat in ("primera", "reserva"):
             iniciar(del_cli, mundo, cat)
             finalizar(del_cli, mundo, cat)
         html = del_cli.get("/delegado").get_data(as_text=True)
-        assert "Terminados hoy" in html and "En juego ahora" not in html
+        assert "Ya jugados" in html and "En juego ahora" not in html
+        assert "No quedan cruces por jugar" in html
+
+    def test_las_jornadas_siguientes_van_aparte_y_en_orden(self, app, del_cli, mundo):
+        with app.app_context():
+            for jornada in (3, 2):
+                for cat in ("primera", "reserva"):
+                    db.session.add(Partido(jornada=jornada, categoria=cat, equipo_local_id=mundo[f"b_{cat}"],
+                                           equipo_visitante_id=mundo[f"a_{cat}"], torneo_id=mundo["torneo"], jugado=False))
+            db.session.commit()
+        html = del_cli.get("/delegado").get_data(as_text=True)
+        assert "Más adelante" in html
+        assert html.index("Fecha 1") < html.index("Fecha 2") < html.index("Fecha 3")
+        assert html.count('class="ad-card dg-cruce"') == 3  # uno por jornada (Primera + Reserva juntas)
 
     def test_las_pestanas_enlazan_los_partidos_del_cruce(self, del_cli, mundo):
         html = del_cli.get(f"/delegado/partido/{mundo['p_primera']}").get_data(as_text=True)
