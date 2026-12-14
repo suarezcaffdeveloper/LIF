@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+{% block title %}{{ seccion.etiqueta }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+.ct-page{max-width:1100px;margin:0 auto;padding:48px 1.25rem 80px;display:grid;gap:20px}
+.ct-eyebrow{font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--verde)}
+.ct-h1{font-family:'Barlow Condensed',sans-serif;font-size:clamp(2rem,6vw,3.2rem);font-weight:900;text-transform:uppercase;color:#fff;margin:0 0 8px;line-height:1}
+.ct-trampa{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+.ct-ok{padding:16px;border-radius:12px;border:1px solid var(--verde);background:var(--panel);color:var(--texto)}
+.ct-ok p{margin:6px 0 0;color:var(--texto-dim)}
+.ct-layout{display:grid;gap:20px;align-items:start}
+.ct-info{display:grid;gap:28px}
+.ct-tit{margin:0 0 6px;font:700 .85rem 'Barlow Condensed',sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--texto-dim)}
+.ct-lista{list-style:none;margin:0;padding:0;border-top:1px solid var(--borde)}
+.ct-lista li{border-bottom:1px solid var(--borde)}
+.ct-link-fila{display:flex;align-items:center;gap:14px;padding:14px 4px;min-height:72px;color:var(--texto);text-decoration:none}
+.ct-lf-txt{flex:1;min-width:0}
+.ct-lf-txt b{display:block;font:700 1.2rem 'Barlow Condensed',sans-serif;letter-spacing:.05em;text-transform:uppercase}
+.ct-lf-txt span{display:block;color:var(--texto-dim);font-size:.9rem;overflow-wrap:anywhere}
+.ct-link-fila:hover .ct-lf-txt b{color:var(--verde)}
+.ct-flecha{flex:none;width:8px;height:8px;border-right:2px solid var(--texto-dim);border-top:2px solid var(--texto-dim);transform:rotate(45deg);margin-right:6px}
+.ct-ico{flex:none;display:grid;place-items:center;width:46px;height:46px;border-radius:12px;background:rgba(255,255,255,.06);color:var(--verde)}
+.ct-ico svg{width:24px;height:24px}
+.ct-ico-wa{background:#25D366;color:#fff}
+.ct-ico-ig{background:radial-gradient(circle at 30% 107%,#fdf497 0%,#fdf497 5%,#fd5949 45%,#d6249f 60%,#285AEB 90%);color:#fff}
+.ct-ico-fb{background:#fff;color:#0866FF;border-radius:50%}
+.ct-ico-fb svg{width:100%;height:100%}
+.ct-canal{display:flex;align-items:center;gap:14px;padding:16px;border-radius:14px;border:1px solid var(--verde);background:var(--panel);color:var(--texto);text-decoration:none}
+.ct-canal-txt{flex:1;min-width:0}
+.ct-canal-txt b{display:block}
+.ct-canal-txt span{display:block;color:var(--texto-dim);font-size:.9rem;margin-top:2px}
+.ct-canal-cta{flex:none;color:#000;background:var(--verde);padding:8px 16px;border-radius:999px;font-weight:700}
+.ct-card{background:var(--panel);border:1px solid var(--borde);border-radius:12px;padding:20px}
+.ct-dim{color:var(--texto-dim)}
+.ct-horario{margin:0}
+.ct-areas dl{margin:8px 0 0;display:grid;gap:10px}.ct-areas dt{font-weight:700}.ct-areas dd{margin:2px 0 0}
+.ct-form-card h2{font-size:1.5rem;color:var(--texto);margin-bottom:4px}
+.ct-form-sub{margin:0 0 16px}
+.ct-form,.ct-dos{display:grid;gap:14px}
+.ct-fila{display:grid;gap:6px}
+.ct-fila label{font:700 .8rem 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--texto-dim)}
+.ct-fila input,.ct-fila select,.ct-fila textarea{width:100%;min-height:48px;padding:12px 14px;border-radius:10px;border:1px solid var(--borde);background:rgba(255,255,255,.04);color:var(--texto);font-size:16px;line-height:1.4;font-family:inherit}
+.ct-fila textarea{resize:vertical;min-height:140px}
+.ct-error{margin:0;padding:12px 14px;border-radius:10px;border:1px solid #ef4444;color:#fca5a5;font-weight:600}
+.ct-btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 24px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:var(--texto);font:700 .95rem 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;text-decoration:none;cursor:pointer}
+.ct-btn-principal{background:var(--verde);border-color:var(--verde);color:#000;justify-self:start}
+.ct-ubic{display:grid;border-radius:12px;overflow:hidden;border:1px solid var(--borde);background:var(--panel)}
+.ct-ubic-info{padding:22px;display:grid;gap:12px;justify-items:start;align-content:center}
+.ct-ubic-info h2{margin:0;font:900 1.6rem 'Barlow Condensed',sans-serif;text-transform:uppercase}
+.ct-dir{margin:0}
+.ct-mapa,.ct-mapa iframe{min-height:300px}
+.ct-mapa iframe{display:block;width:100%;height:100%;border:0}
+.ct-btn:focus-visible,.ct-link-fila:focus-visible,.ct-canal:focus-visible,.ct-fila input:focus-visible,.ct-fila select:focus-visible,.ct-fila textarea:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+@media(min-width:900px){
+  .ct-layout{grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:24px}
+  .ct-dos{grid-template-columns:1fr 1fr}
+  .ct-ubic{grid-template-columns:minmax(0,4fr) minmax(0,8fr)}
+  .ct-mapa,.ct-mapa iframe{min-height:360px}
+}
+@media(max-width:640px){.ct-canal{flex-wrap:wrap}.ct-canal-txt{flex-basis:calc(100% - 60px)}.ct-canal-cta{flex:1;text-align:center}.ct-btn-principal{justify-self:stretch}}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ct-page">
+  <div>
+    <div class="ct-eyebrow">Hablemos</div>
+    <h1 class="ct-h1">{{ seccion.etiqueta }}</h1>
+  </div>
+  {% include "_contacto.html" %}
+</div>
+{% endblock %}

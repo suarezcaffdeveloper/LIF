@@ -1,14 +1,16 @@
 from flask import Response, session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
-     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada, Boletin, BoletinSancion
+     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada, Boletin, BoletinSancion,
+    MensajeContacto
 )
+import hashlib
 from sqlalchemy.exc import IntegrityError
 from collections import defaultdict
 from ..database.db import db, DEMO_ROLE
 from sqlalchemy import func, or_, and_, literal
 from sqlalchemy.orm import joinedload, selectinload
-from app.utils.email_utils import jornada_completa
+from app.utils.email_utils import jornada_completa, enviar_mail_contacto
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
 from app.ligas import LIGA, FORMATO, HISTORIAL, SECCIONES, SECCIONES_MENU
 from app.ligas import historial_comun
@@ -315,6 +317,85 @@ def parte_arbitral():
 @cache_publico
 def sanciones():
     return _seccion_vacia('sanciones')
+
+
+# ---------------- CONTACTO ----------------
+# Motivo del mensaje: la clave viaja en el formulario/enlace, la etiqueta va al mail y a la base.
+MOTIVOS_CONTACTO = {
+    "consulta": "Consulta general",
+    "club": "Club / inscripción",
+    "arbitros": "Árbitros",
+    "prensa": "Prensa",
+    "error": "Error en la web",
+}
+MENSAJE_CONTACTO_MAX = 2000
+_CONTACTO_POR_IP = LimitadorIntentos(3, 60 * 60)  # 3 mensajes por hora y por IP
+
+
+def _render_contacto(seccion, estado=200, **datos):
+    datos.setdefault("valores", {})
+    datos.setdefault("error", None)
+    datos.setdefault("enviado", False)
+    html = render_template('contacto.html', seccion=seccion, contacto=LIGA.contacto,
+                           motivos=MOTIVOS_CONTACTO, mensaje_max=MENSAJE_CONTACTO_MAX, **datos)
+    return current_app.make_response((html, estado))
+
+
+@views.route('/contacto', methods=['GET', 'POST'])
+def contacto():
+    """Datos de la liga (ubicación, redes, WhatsApp) y formulario que le llega por mail.
+    Sin @cache_publico: lleva el token CSRF de cada visitante."""
+    seccion = SECCIONES['contacto']
+    if seccion not in SECCIONES_MENU or LIGA.contacto is None:
+        abort(404)
+
+    if request.method == 'GET':
+        motivo = request.args.get('motivo', '')
+        return _render_contacto(
+            seccion,
+            valores={"motivo": motivo if motivo in MOTIVOS_CONTACTO else "consulta"},
+            enviado=request.args.get('ok') == '1',
+        )
+
+    form = request.form
+    # Trampa para bots: el campo está oculto, una persona nunca lo completa. Se simula éxito.
+    if (form.get('sitio_web') or '').strip():
+        return redirect(url_for('views.contacto', ok=1))
+
+    valores = {
+        "nombre": (form.get('nombre') or '').strip(),
+        "email": (form.get('email') or '').strip(),
+        "motivo": form.get('motivo') if form.get('motivo') in MOTIVOS_CONTACTO else "consulta",
+        "mensaje": (form.get('mensaje') or '').strip(),
+    }
+    error = _validar_nombre_email(valores["nombre"], valores["email"])
+    if not error and not valores["mensaje"]:
+        error = "Escribí tu mensaje."
+    elif not error and len(valores["mensaje"]) > MENSAJE_CONTACTO_MAX:
+        error = f"El mensaje admite hasta {MENSAJE_CONTACTO_MAX} caracteres."
+    if error:
+        return _render_contacto(seccion, 400, valores=valores, error=error)
+
+    ip = _ip_cliente()
+    espera = _CONTACTO_POR_IP.segundos_de_espera(ip)
+    if espera:
+        minutos = max(1, -(-espera // 60))
+        resp = _render_contacto(
+            seccion, 429, valores=valores,
+            error=f"Enviaste varios mensajes seguidos. Probá de nuevo en {minutos} min.")
+        resp.headers["Retry-After"] = str(espera)
+        return resp
+    _CONTACTO_POR_IP.registrar_fallo(ip)
+
+    m = MensajeContacto(
+        nombre=valores["nombre"], email=valores["email"], mensaje=valores["mensaje"],
+        motivo=MOTIVOS_CONTACTO[valores["motivo"]],
+        ip_hash=hashlib.sha256(f"{current_app.secret_key}|{ip}".encode()).hexdigest(),
+    )
+    db.session.add(m)
+    db.session.commit()
+    enviar_mail_contacto(m.id)
+    return redirect(url_for('views.contacto', ok=1))
 
 
 @views.route('/videos')

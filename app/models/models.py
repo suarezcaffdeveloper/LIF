@@ -350,6 +350,22 @@ class BoletinSancion(db.Model):
     boletin = db.relationship('Boletin', back_populates='sanciones')
 
 
+class MensajeContacto(db.Model):
+    """Mensaje enviado desde el formulario de Contacto. Se guarda siempre, aunque el
+    mail falle, para que no se pierda nada."""
+    __tablename__ = 'mensaje_contacto'
+
+    id = db.Column(db.Integer, primary_key=True)
+    creado = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow, index=True)
+    nombre = db.Column(db.String(120), nullable=False)
+    email = db.Column(db.String(200), nullable=False)
+    motivo = db.Column(db.String(40), nullable=False)
+    mensaje = db.Column(db.Text, nullable=False)
+    ip_hash = db.Column(db.String(64), nullable=True)
+    # None = todavía no se intentó; True = el mail salió; False = falló.
+    enviado_ok = db.Column(db.Boolean, nullable=True)
+
+
 # ---------------------------
 # Tabla/Vista: TABLA DE POSICIONES
 # Recomiendo implementarla en la BD como VIEW en lugar de tabla física.

@@ -5,7 +5,7 @@ from app.ligas import SECCIONES, SECCIONES_MENU
 
 
 def test_catalogo_y_secciones_de_la_liga():
-    assert [s.slug for s in SECCIONES_MENU] == ["boletines", "campeones", "parte_arbitral"]
+    assert [s.slug for s in SECCIONES_MENU] == ["boletines", "campeones", "parte_arbitral", "contacto"]
     assert all(s.slug in SECCIONES for s in SECCIONES_MENU)
 
 
@@ -23,7 +23,7 @@ def test_secciones_vacias_responden_con_aviso(cliente, ruta, titulo):
 def test_menu_mas_aparece_en_las_paginas(cliente):
     html = cliente.get("/campeones").get_data(as_text=True)
     assert 'id="more-btn"' in html and 'id="sheet-btn"' in html
-    for etiqueta in ("Boletines oficiales", "Campeones y palmarés", "Parte arbitral"):
+    for etiqueta in ("Boletines oficiales", "Campeones y palmarés", "Parte arbitral", "Contacto"):
         assert etiqueta in html
     assert "Sanciones" not in html.split('id="more-btn"', 1)[1]
 

@@ -12,6 +12,7 @@ Como se despliega una instancia por liga, se carga una sola vez al importar.
 import importlib
 import os
 from dataclasses import dataclass, field, replace
+from urllib.parse import quote
 
 PRODUCTO = "ElTablón"
 
@@ -48,8 +49,52 @@ SECCIONES = {
                 '<path d="M5 3v18M5 4h11l-2 4 2 4H5"/>'),
         Seccion("sanciones", "Sanciones", "views.sanciones",
                 '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'),
+        # Siempre va última del menú: cada liga la pone al final de `Liga.secciones`.
+        Seccion("contacto", "Contacto", "views.contacto",
+                '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M3.5 7.5l8.5 6 8.5-6"/>'),
     )
 }
+
+
+@dataclass(frozen=True)
+class Contacto:
+    """Datos de contacto de la liga. Todo es opcional: lo vacío no se muestra.
+
+    La sección "contacto" solo aparece si la liga la lista en `secciones` y define esto."""
+    email: str = ""                  # recibe los mensajes del formulario
+    whatsapp: str = ""               # solo dígitos con código de país, ej. '5493410000000'
+    telefono: str = ""               # texto para mostrar, ej. '0341 000-0000'
+    canal_whatsapp_url: str = ""     # link del canal informativo de WhatsApp
+    direccion: str = ""
+    maps_url: str = ""               # link de Google Maps ("Cómo llegar")
+    horario: str = ""                # ej. 'Lunes a viernes de 18 a 21 hs'
+    redes: tuple = ()                # ((nombre, url), ...) ej. (('Instagram', 'https://...'),)
+    areas: tuple = ()                # ((área, responsable, dato de contacto), ...)
+
+    @property
+    def mapa_embed_url(self):
+        """URL del mapa de Google para incrustar (sin clave de API), o '' si no hay dirección."""
+        if not self.direccion:
+            return ""
+        return "https://www.google.com/maps?output=embed&q=" + quote(self.direccion)
+
+    @property
+    def maps_enlace(self):
+        """Enlace "Cómo llegar": el cargado a mano o, si no hay, una búsqueda con la dirección."""
+        if self.maps_url:
+            return self.maps_url
+        if self.direccion:
+            return "https://www.google.com/maps/search/?api=1&query=" + quote(self.direccion)
+        return ""
+
+    @property
+    def telefono_tel(self):
+        """Teléfono para el link `tel:` (solo dígitos y +)."""
+        return "".join(c for c in self.telefono if c.isdigit() or c == "+")
+
+    @property
+    def whatsapp_digitos(self):
+        return "".join(c for c in self.whatsapp if c.isdigit())
 
 
 @dataclass(frozen=True)
@@ -76,6 +121,8 @@ class Liga:
     color_marca_2: str = ""          # color de contraste, ej. '#FF5A36'
     # Secciones del menú "Más" que tiene esta liga (claves de SECCIONES), en orden.
     secciones: tuple = field(default_factory=tuple)
+    # Datos de la sección "Contacto" (None = la liga no la tiene).
+    contacto: "Contacto | None" = None
     # cuentas iniciales / demo
     email_admin_inicial: str = "admin@liga.com"
     email_demo: str = "demo@liga.com"
@@ -157,5 +204,7 @@ HISTORIAL = _cargar_historial()
 # Secciones que se muestran: las de la liga, y "campeones" solo si cargó su historial.
 SECCIONES_MENU = tuple(
     SECCIONES[slug] for slug in LIGA.secciones
-    if slug in SECCIONES and (slug != "campeones" or HISTORIAL is not None)
+    if slug in SECCIONES
+    and (slug != "campeones" or HISTORIAL is not None)
+    and (slug != "contacto" or LIGA.contacto is not None)
 )

@@ -135,3 +135,42 @@ def _en_segundo_plano(funcion, *args):
 
 def enviar_mail_periodista(destinatario, nombre, password):
     return _en_segundo_plano(_enviar_mail_periodista, destinatario, nombre, password)
+
+
+# --------------------------------------------------------------
+# CONTACTO
+# --------------------------------------------------------------
+
+def _enviar_mail_contacto(id_mensaje):
+    """Manda a la liga el mensaje del formulario (ya guardado en la base) y deja anotado
+    si salió. `reply_to` es quien escribió: la liga contesta con "Responder"."""
+    from ..database.db import db
+    from ..models.models import MensajeContacto
+
+    m = db.session.get(MensajeContacto, id_mensaje)
+    if m is None or LIGA.contacto is None or not LIGA.contacto.email:
+        return
+    msg = Message(
+        f"[{LIGA.nombre_corto} · {m.motivo}] Mensaje de {m.nombre}",
+        recipients=[LIGA.contacto.email],
+        reply_to=m.email,
+    )
+    msg.body = (
+        f"Nuevo mensaje desde la web de {LIGA.nombre}.\n\n"
+        f"Nombre: {m.nombre}\n"
+        f"Email: {m.email}\n"
+        f"Motivo: {m.motivo}\n\n"
+        f"{m.mensaje}\n\n"
+        f"—\nPara responder, usá \"Responder\": le llega a {m.email}."
+    )
+    try:
+        mail.send(msg)
+        m.enviado_ok = True
+    except Exception as e:
+        print("❌ Error enviando mensaje de contacto:", e)
+        m.enviado_ok = False
+    db.session.commit()
+
+
+def enviar_mail_contacto(id_mensaje):
+    return _en_segundo_plano(_enviar_mail_contacto, id_mensaje)
