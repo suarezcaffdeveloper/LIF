@@ -1,0 +1,166 @@
+{% extends "admin/base_admin.html" %}
+{% set editando = boletin is not none %}
+{% block title %}{{ 'Editar boletín' if editando else 'Cargar boletín' }}{% endblock %}
+{% block page_title %}{{ 'Editar boletín' if editando else 'Cargar boletín' }}{% endblock %}
+{% block page_sub %}Subí el PDF del boletín oficial. Si querés, sumá la tabla de sancionados para que se lea sin abrir el archivo.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .bl-aviso { font-size: 12.5px; color: var(--muted); margin: 0; }
+  .bl-tres { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bl-sec { margin-top: 26px; padding-top: 20px; border-top: 1px solid var(--line); }
+  .bl-sec h3 { margin: 0 0 4px; font-size: 16px; }
+  .bl-filas { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
+  .bl-fila { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .bl-fila label { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .bl-lista { margin-top: 28px; }
+  .bl-lista h3 { margin: 0 0 12px; font-size: 16px; }
+  .bl-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .bl-acciones form { margin: 0; }
+  .bl-nombre { font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 900px) {
+    .bl-tres { grid-template-columns: 1fr; }
+    .bl-fila { grid-template-columns: 1fr 1fr; }
+    .bl-fila .bl-quitar { grid-column: 1 / -1; }
+  }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ad-card">
+  <form class="ad-form" id="form-boletin" method="POST" enctype="multipart/form-data"
+        action="{{ url_for('views.editar_boletin', id_boletin=boletin.id_boletin) if editando else url_for('views.cargar_boletin') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="ad-field">
+      <label for="titulo">Nombre del boletín</label>
+      <input type="text" id="titulo" name="titulo" maxlength="300" required
+             placeholder="Ej: Boletín N° 40 - Tribunal de Disciplina"
+             value="{{ form_data.get('titulo', boletin.titulo if editando else '') }}">
+    </div>
+
+    <div class="bl-tres" style="margin-top:16px">
+      <div class="ad-field">
+        <label for="fecha">Fecha de publicación</label>
+        <input type="date" id="fecha" name="fecha" required
+               value="{{ form_data.get('fecha', boletin.fecha.isoformat() if editando else hoy) }}">
+      </div>
+      <div class="ad-field">
+        <label for="bloque">¿A quién corresponde?</label>
+        {% set actual = form_data.get('bloque', boletin.bloque if editando else 'ambos') %}
+        <select id="bloque" name="bloque" required>
+          {% for clave, etiqueta in bloques.items() %}
+          <option value="{{ clave }}" {{ 'selected' if actual == clave }}>{{ etiqueta }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="ad-field">
+        <label for="archivo">PDF del boletín{{ '' if editando else ' *' }}</label>
+        <input type="file" id="archivo" name="archivo" accept="application/pdf,.pdf" {{ '' if editando else 'required' }}>
+        <p class="bl-aviso">
+          Hasta {{ max_mb }} MB.
+          {% if editando %}<a href="{{ boletin.archivo_url }}" target="_blank" rel="noopener">Ver PDF actual</a>. Dejalo vacío para conservarlo.{% endif %}
+        </p>
+      </div>
+    </div>
+
+    <div class="bl-sec">
+      <h3>Tabla de sancionados <span class="ad-hint">(opcional)</span></h3>
+      <p class="bl-aviso">Sin DNI: en inferiores hay menores de edad. Jugador y sanción son obligatorios en cada fila.</p>
+      <div class="bl-filas" id="filas">
+        {% for f in filas %}
+        <div class="bl-fila">
+          <label>Jugador<input type="text" name="s_jugador" maxlength="150" value="{{ f.jugador or '' }}"></label>
+          <label>Club<input type="text" name="s_club" maxlength="150" value="{{ f.club or '' }}"></label>
+          <label>Categoría<input type="text" name="s_categoria" maxlength="100" value="{{ f.categoria or '' }}"></label>
+          <label>Partido<input type="text" name="s_partido" maxlength="200" placeholder="Club A vs Club B" value="{{ f.partido or '' }}"></label>
+          <label>Sanción<input type="text" name="s_sancion" maxlength="150" placeholder="3 fechas" value="{{ f.sancion or '' }}"></label>
+          <label>Artículo<input type="text" name="s_articulo" maxlength="100" value="{{ f.articulo or '' }}"></label>
+          <button type="button" class="ad-btn ad-btn-sm ad-btn-peligro bl-quitar" aria-label="Quitar fila">Quitar</button>
+        </div>
+        {% endfor %}
+      </div>
+      <button type="button" class="ad-btn ad-btn-sm" id="agregar-fila">+ Agregar sancionado</button>
+    </div>
+
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario">{{ '✓ Guardar cambios' if editando else '✓ Publicar boletín' }}</button>
+      {% if editando %}<a class="ad-btn" href="{{ url_for('views.cargar_boletin') }}">Cancelar</a>{% endif %}
+    </div>
+  </form>
+</div>
+
+{% if not editando %}
+<div class="bl-lista">
+  <h3>Boletines cargados</h3>
+  {% if boletines %}
+  <div class="ad-tabla-wrap">
+    <table class="ad-tabla">
+      <thead><tr><th>Nombre</th><th>Fecha</th><th>Para</th><th>Sancionados</th><th></th></tr></thead>
+      <tbody>
+        {% for b in boletines %}
+        <tr>
+          <td class="bl-nombre">{{ b.titulo }}</td>
+          <td>{{ b.fecha.strftime('%d/%m/%Y') }}</td>
+          <td><span class="ad-badge">{{ bloques[b.bloque] }}</span></td>
+          <td>{{ b.sanciones|length }}</td>
+          <td>
+            <div class="bl-acciones">
+              <a class="ad-btn ad-btn-sm" href="{{ b.archivo_url }}" target="_blank" rel="noopener">PDF</a>
+              <a class="ad-btn ad-btn-sm" href="{{ url_for('views.editar_boletin', id_boletin=b.id_boletin) }}">Editar</a>
+              <form method="POST" action="{{ url_for('views.eliminar_boletin', id_boletin=b.id_boletin) }}" class="js-eliminar" data-titulo="{{ b.titulo }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Eliminar</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="bl-aviso">Todavía no hay boletines cargados.</p>
+  {% endif %}
+</div>
+{% endif %}
+
+<template id="fila-tpl">
+  <div class="bl-fila">
+    <label>Jugador<input type="text" name="s_jugador" maxlength="150"></label>
+    <label>Club<input type="text" name="s_club" maxlength="150"></label>
+    <label>Categoría<input type="text" name="s_categoria" maxlength="100"></label>
+    <label>Partido<input type="text" name="s_partido" maxlength="200" placeholder="Club A vs Club B"></label>
+    <label>Sanción<input type="text" name="s_sancion" maxlength="150" placeholder="3 fechas"></label>
+    <label>Artículo<input type="text" name="s_articulo" maxlength="100"></label>
+    <button type="button" class="ad-btn ad-btn-sm ad-btn-peligro bl-quitar" aria-label="Quitar fila">Quitar</button>
+  </div>
+</template>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function () {
+  const filas = document.getElementById("filas");
+  const tpl = document.getElementById("fila-tpl");
+  document.getElementById("agregar-fila").addEventListener("click", () => {
+    const nodo = tpl.content.firstElementChild.cloneNode(true);
+    filas.appendChild(nodo);
+    nodo.querySelector("input").focus();
+  });
+  filas.addEventListener("click", e => {
+    const b = e.target.closest(".bl-quitar");
+    if (b) b.closest(".bl-fila").remove();
+  });
+  document.querySelectorAll(".js-eliminar").forEach(f => f.addEventListener("submit", e => {
+    if (!confirm("¿Eliminar el boletín «" + f.dataset.titulo + "»? No se puede deshacer.")) e.preventDefault();
+  }));
+  document.addEventListener("DOMContentLoaded", () => {
+    document.querySelectorAll(".flash-message").forEach(flash => {
+      setTimeout(() => { flash.style.opacity = "1"; flash.style.transform = "translateY(0)"; }, 100);
+      setTimeout(() => { flash.style.opacity = "0"; flash.style.transform = "translateY(-12px)"; setTimeout(() => flash.remove(), 400); }, 3000);
+    });
+  });
+})();
+</script>
+{% endblock %}

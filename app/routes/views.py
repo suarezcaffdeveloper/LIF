@@ -1,19 +1,20 @@
 from flask import Response, session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
-     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada
+     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada, Boletin, BoletinSancion
 )
 from sqlalchemy.exc import IntegrityError
 from collections import defaultdict
-from ..database.db import db
+from ..database.db import db, DEMO_ROLE
 from sqlalchemy import func, or_, and_, literal
 from sqlalchemy.orm import joinedload, selectinload
-from app.utils.email_utils import enviar_mail_bienvenida, enviar_mail_jornada, jornada_completa
+from app.utils.email_utils import jornada_completa
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
 from app.ligas import LIGA, FORMATO, HISTORIAL, SECCIONES, SECCIONES_MENU
 from app.ligas import historial_comun
 from app.temas import tema_actual
-from app.utils.cache_paginas import cache_publico
+from app.utils.cache_paginas import cache_publico, invalidar as invalidar_cache
+from app.utils import boletines as bol
 from datetime import datetime
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
@@ -291,7 +292,17 @@ def _seccion_vacia(slug):
 @views.route('/boletines')
 @cache_publico
 def boletines():
-    return _seccion_vacia('boletines')
+    """Boletines oficiales, del más nuevo al más viejo. El filtro Mayores/Inferiores va en el
+    navegador porque el caché de páginas distingue solo por ruta, no por ?query."""
+    seccion = SECCIONES['boletines']
+    if seccion not in SECCIONES_MENU:
+        abort(404)
+    lista = (Boletin.query.options(selectinload(Boletin.sanciones))
+             .order_by(Boletin.fecha.desc(), Boletin.id_boletin.desc()).all())
+    if not lista:
+        return render_template('seccion_vacia.html', seccion=seccion)
+    return render_template('boletines.html', seccion=seccion, grupos=bol.agrupar_por_mes(lista),
+                           reciente=lista[0].id_boletin, bloques=bol.BLOQUES)
 
 
 @views.route('/parte-arbitral')
@@ -935,16 +946,16 @@ def tabla_posiciones(categoria):
 # ---------------- AUTENTICACIÓN: validaciones y límites ----------------
 NOMBRE_MAX = 120
 EMAIL_MAX = 200  # columna Usuario.email
-PASSWORD_MIN = 8
-PASSWORD_MAX = 128
 _RE_EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 MENSAJE_LOGIN = "Email o contraseña incorrectos."
+# El login es solo para el equipo de la liga; el público ve el sitio sin cuenta.
+# 'demo' se mantiene para la cuenta de solo-lectura del modo escaparate.
+ROLES_CON_LOGIN = {"administrador", "periodista", "delegado", DEMO_ROLE}
 
 _VENTANA_LOGIN = 15 * 60
 _LOGIN_POR_PAR = LimitadorIntentos(5, _VENTANA_LOGIN)       # misma IP + mismo email
 _LOGIN_POR_IP = LimitadorIntentos(20, _VENTANA_LOGIN)       # una IP probando muchos emails
 _LOGIN_POR_EMAIL = LimitadorIntentos(30, _VENTANA_LOGIN)    # ataque distribuido a un email
-_REGISTROS_POR_IP = LimitadorIntentos(10, 60 * 60)
 _HASH_FALSO = generate_password_hash("contrasena-inexistente")  # iguala el tiempo si el email no existe
 
 
@@ -969,77 +980,6 @@ def _respuesta_429(plantilla, espera, motivo):
     return resp
 
 
-# ---------------- REGISTRO ----------------
-@views.route('/register', methods=['GET', 'POST'])
-def register():
-    if request.method == 'POST':
-        nombre_completo = " ".join((request.form.get('nombre') or '').split())
-        email = (request.form.get('email') or '').strip()
-        password = request.form.get('password') or ''
-        verifypassword = request.form.get('verifypassword') or ''
-
-        # 🔒 Rol fijo por seguridad
-        rol = "usuario"
-
-        # Tope de registros por IP: frena el alta masiva de cuentas.
-        ip = _ip_cliente()
-        espera = _REGISTROS_POR_IP.segundos_de_espera(ip)
-        if espera:
-            return _respuesta_429('register.html', espera, "Demasiados registros desde tu conexión.")
-        _REGISTROS_POR_IP.registrar_fallo(ip)
-
-        error = _validar_nombre_email(nombre_completo, email)
-        if not error and not (PASSWORD_MIN <= len(password) <= PASSWORD_MAX):
-            error = f"La contraseña debe tener entre {PASSWORD_MIN} y {PASSWORD_MAX} caracteres."
-        if error:
-            flash(error, 'warning')
-            return render_template('register.html', nombre=nombre_completo, email=email)
-
-        # Validación de contraseñas
-        if password != verifypassword:
-            flash('Las contraseñas no coinciden.', 'warning')
-            return render_template('register.html', nombre=nombre_completo, email=email)
-
-        # Verificar email existente
-        if Usuario.query.filter_by(email=email).first():
-            flash('El email ya está registrado.', 'warning')
-            return render_template('register.html', nombre=nombre_completo, email=email)
-
-        try:
-            # Crear usuario
-            nuevo_usuario = Usuario(
-                nombre_completo=nombre_completo,
-                email=email,
-                rol=rol
-            )
-            nuevo_usuario.set_password(password)
-
-            db.session.add(nuevo_usuario)
-            db.session.commit()
-
-            # Envío de email (no crítico)
-            try:
-                enviar_mail_bienvenida(email, nombre_completo)
-            except Exception as e:
-                print("⚠ Error enviando email:", e)
-                flash(
-                    "Usuario registrado, pero no se pudo enviar el email de bienvenida.",
-                    "warning"
-                )
-
-            flash('Registro exitoso. Ahora podés iniciar sesión.', 'success')
-            return redirect(url_for('views.login'))
-
-        except Exception as e:
-            db.session.rollback()
-            print("❌ Error al registrar usuario:", e)
-            flash("Ocurrió un error al registrar el usuario.", "danger")
-            return redirect(url_for('views.register'))
-
-    return render_template('register.html')
-
-
-
 # ---------------- LOGIN ----------------
 @views.route('/login', methods=['GET', 'POST'])
 def login():
@@ -1060,7 +1000,9 @@ def login():
             # Mismo mensaje y mismo costo de CPU exista o no el email (no revela cuentas).
             if usuario:
                 # Cuenta dada de baja: mismo rechazo que una clave incorrecta.
-                valida = usuario.check_password(password) and bool(usuario.activo)
+                rol_usuario = (usuario.rol or "").lower().strip()
+                valida = (usuario.check_password(password) and bool(usuario.activo)
+                          and rol_usuario in ROLES_CON_LOGIN)
             else:
                 check_password_hash(_HASH_FALSO, password)
                 valida = False
@@ -1092,7 +1034,7 @@ def login():
             if rol == "delegado":
                 return redirect(url_for('delegado.panel'))
 
-            # Si no es administrador o periodista → va a la página normal
+            # Rol 'demo' (cuenta de solo lectura) → página principal
             return redirect(url_for('views.index'))
 
         except Exception:
@@ -4218,7 +4160,7 @@ def _sanear_payload_estadisticas(data, tarjetas_como_dict=False):
 def validar_y_guardar_estadisticas(data, categoria, notificar=True, cerrado_por=None):
     """Valida y guarda el resultado final de un partido de Primera/Reserva.
 
-    `notificar=False` omite capturas para redes y mails de jornada completa (lo usa el cierre
+    `notificar=False` omite capturas para redes de jornada completa (lo usa el cierre
     del delegado). `cerrado_por` es el id del usuario que cierra, si se quiere dejar registro.
     """
     data, error = _sanear_payload_estadisticas(data)
@@ -4483,7 +4425,7 @@ def validar_y_guardar_estadisticas(data, categoria, notificar=True, cerrado_por=
         if not notificar:
             return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
 
-        # -------------------- ENVÍO AUTOMÁTICO DE MAIL PARA MAYORES --------------------
+        # -------------------- CAPTURAS PARA REDES AL COMPLETAR LA JORNADA (MAYORES) --------------------
         try:
             if jornada_completa(partido.jornada, categoria="Mayores"):
                 try:
@@ -4491,32 +4433,16 @@ def validar_y_guardar_estadisticas(data, categoria, notificar=True, cerrado_por=
                 except Exception as e:
                     print(f"⚠️ Error generando capturas para redes (mayores): {e}")
 
-                usuarios = Usuario.query.filter_by(rol="usuario").all()
-                
-                if usuarios:
-                    enviar_mail_jornada(usuarios, partido.jornada, categoria="Mayores")
-                    return {
-                        "success": True, 
-                        "message": f"Jornada {partido.jornada} de Mayores completa. Estadísticas actualizadas y mails enviados",
-                        "jornada_completa": True
-                    }, 200
-                else:
-                    return {
-                        "success": True,
-                        "message": f"Estadísticas guardadas. Jornada {partido.jornada} completa pero no hay usuarios para notificar",
-                        "jornada_completa": True
-                    }, 200
-            else:
-                return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
-                
-        except Exception as e:
-            current_app.logger.exception("Error en envío de mails para mayores")
-            return {
-                "success": True,
-                "message": "Estadísticas guardadas pero hubo error enviando mails",
-                "error_mail": True,
-                "jornada_completa": False
-            }, 200
+                return {
+                    "success": True,
+                    "message": f"Jornada {partido.jornada} de Mayores completa. Estadísticas actualizadas",
+                    "jornada_completa": True
+                }, 200
+            return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
+
+        except Exception:
+            current_app.logger.exception("Error al verificar la jornada completa (mayores)")
+            return {"success": True, "message": "Estadísticas guardadas correctamente", "jornada_completa": False}, 200
 
     except Exception:
         db.session.rollback()
@@ -5198,7 +5124,7 @@ def guardar_inferiores():
 
         db.session.commit()
 
-        # -------------------- ENVÍO AUTOMÁTICO DE MAIL PARA INFERIORES --------------------
+        # -------------------- CAPTURAS PARA REDES AL COMPLETAR LA JORNADA (INFERIORES) --------------------
         try:
             if partido.jornada and jornada_completa(partido.jornada, categoria="Inferiores"):
                 try:
@@ -5206,34 +5132,15 @@ def guardar_inferiores():
                 except Exception as e:
                     print(f"⚠️ Error generando capturas para redes (inferiores): {e}")
 
-                usuarios = Usuario.query.filter_by(rol="usuario").all()
-                if usuarios:
-                    enviar_mail_jornada(usuarios, partido.jornada, categoria="Inferiores")
-                    return jsonify(
-                        success=True,
-                        message=f"Jornada {partido.jornada} de Inferiores completa. Estadísticas actualizadas y mails enviados",
-                        jornada_completa=True
-                    )
-                else:
-                    return jsonify(
-                        success=True,
-                        message=f"Estadísticas guardadas. Jornada {partido.jornada} completa pero no hay usuarios para notificar",
-                        jornada_completa=True
-                    )
-            else:
                 return jsonify(
                     success=True,
-                    message="Partido guardado correctamente",
-                    jornada_completa=False
+                    message=f"Jornada {partido.jornada} de Inferiores completa. Estadísticas actualizadas",
+                    jornada_completa=True
                 )
-        except Exception as e:
-            current_app.logger.exception("Error en envío de mails para inferiores")
-            return jsonify(
-                success=True,
-                message="Estadísticas guardadas pero hubo error enviando mails",
-                error_mail=True,
-                jornada_completa=False
-            )
+            return jsonify(success=True, message="Partido guardado correctamente", jornada_completa=False)
+        except Exception:
+            current_app.logger.exception("Error al verificar la jornada completa (inferiores)")
+            return jsonify(success=True, message="Partido guardado correctamente", jornada_completa=False)
 
     except Exception:
         db.session.rollback()
@@ -6216,6 +6123,188 @@ def cargar_noticia():
 def noticia_detalle(noticia_id):
     noticia = Noticia.query.get_or_404(noticia_id)
     return render_template('noticia_detalle.html', noticia=noticia)
+
+#-----------------------------------------
+# BOLETINES - CARGA DEL ADMIN (PDF + tabla de sanciones opcional)
+#-----------------------------------------
+
+def _subir_pdf_boletin(archivo):
+    """Sube el PDF a Cloudinary y devuelve su URL (None en demo, False si falla).
+
+    Va como `image`: Cloudinary entrega los PDF así y permite forzar la descarga (fl_attachment).
+    El nombre en Cloudinary es aleatorio: no lo controla quien sube el archivo.
+    """
+    if LIGA.demo:
+        return None
+    try:
+        resultado = cloudinary.uploader.upload(
+            archivo, folder=f"boletines/{LIGA.slug}", public_id=secrets.token_hex(16))
+        return resultado.get("secure_url")
+    except Exception:
+        current_app.logger.exception("Falló la subida del boletín a Cloudinary")
+        return False
+
+
+def _borrar_pdf_boletin(url):
+    """Borra el PDF de Cloudinary (si falla solo queda un archivo huérfano, no se corta nada)."""
+    public_id = bol.public_id_de_url(url)
+    if not public_id or LIGA.demo:
+        return
+    try:
+        cloudinary.uploader.destroy(public_id, resource_type="image")
+    except Exception:
+        current_app.logger.exception("No se pudo borrar el PDF del boletín en Cloudinary")
+
+
+def _filas_del_formulario(form):
+    """Filas tal como las escribió la persona (para volver a mostrarlas si hay un error)."""
+    columnas = {campo: form.getlist(f"s_{campo}") for campo, _, _, _ in bol.COLUMNAS}
+    cantidad = max((len(v) for v in columnas.values()), default=0)
+    return [{atributo: (columnas[campo][i] if i < len(columnas[campo]) else "")
+             for campo, atributo, _, _ in bol.COLUMNAS} for i in range(cantidad)]
+
+
+def _datos_boletin_form(form):
+    """Lee y valida título, fecha, bloque y filas. Devuelve (datos, error)."""
+    titulo = " ".join((form.get("titulo") or "").split())
+    if not titulo:
+        return None, "El nombre del boletín es obligatorio."
+    if len(titulo) > bol.TITULO_MAX:
+        return None, f"El nombre admite hasta {bol.TITULO_MAX} caracteres."
+    fecha = bol.leer_fecha(form.get("fecha"))
+    if fecha is None:
+        return None, "Elegí una fecha válida."
+    bloque = (form.get("bloque") or "").strip()
+    if bloque not in bol.BLOQUES:
+        return None, "Elegí si el boletín es de mayores, inferiores o ambos."
+    filas, error = bol.leer_sanciones(form)
+    if error:
+        return None, error
+    return {"titulo": titulo, "fecha": fecha, "bloque": bloque, "filas": filas}, None
+
+
+def _render_boletin_admin(boletin=None, filas=None, form_data=None):
+    return render_template(
+        "plantillasAdmin/cargar_boletin.html", usuario=current_user, boletin=boletin,
+        filas=filas or [], form_data=form_data or {}, bloques=bol.BLOQUES,
+        hoy=dt.date.today().isoformat(), max_mb=bol.PDF_MAX_BYTES // (1024 * 1024),
+        boletines=Boletin.query.order_by(Boletin.fecha.desc(), Boletin.id_boletin.desc()).all(),
+    )
+
+
+def _guardar_boletin(boletin, datos, url_pdf):
+    """Aplica los datos al boletín (nuevo o existente) y reemplaza sus filas de sanciones."""
+    boletin.titulo, boletin.fecha, boletin.bloque = datos["titulo"], datos["fecha"], datos["bloque"]
+    if url_pdf:
+        boletin.archivo_url = url_pdf
+    boletin.sanciones = [BoletinSancion(orden=i, **fila) for i, fila in enumerate(datos["filas"])]
+
+
+@views.route('/cargar_boletin', methods=['GET', 'POST'])
+@admin_required
+def cargar_boletin():
+    if request.method == "GET":
+        return _render_boletin_admin()
+
+    def _error(mensaje):
+        flash(mensaje, "danger")
+        return _render_boletin_admin(filas=_filas_del_formulario(request.form), form_data=request.form)
+
+    if LIGA.demo:
+        flash("En la demo no se guardan boletines.", "info")
+        return redirect(url_for("views.cargar_boletin"))
+    datos, error = _datos_boletin_form(request.form)
+    if error:
+        return _error(error)
+    archivo = request.files.get("archivo")
+    error = bol.validar_pdf(archivo)
+    if error:
+        return _error(error)
+    url_pdf = _subir_pdf_boletin(archivo)
+    if not url_pdf:
+        return _error("No se pudo subir el PDF. Intentá de nuevo.")
+    try:
+        boletin = Boletin(id_autor=current_user.id_usuario, archivo_url=url_pdf)
+        _guardar_boletin(boletin, datos, url_pdf)
+        db.session.add(boletin)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al guardar el boletín")
+        _borrar_pdf_boletin(url_pdf)
+        return _error("No se pudo guardar el boletín. Intentá de nuevo.")
+    invalidar_cache()
+    flash("Boletín publicado.", "success")
+    return redirect(url_for("views.cargar_boletin"))
+
+
+@views.route('/editar_boletin/<int:id_boletin>', methods=['GET', 'POST'])
+@admin_required
+def editar_boletin(id_boletin):
+    boletin = db.session.get(Boletin, id_boletin)
+    if boletin is None:
+        abort(404)
+    if request.method == "GET":
+        filas = [{a: getattr(s, a) or "" for _, a, _, _ in bol.COLUMNAS} for s in boletin.sanciones]
+        return _render_boletin_admin(boletin=boletin, filas=filas)
+
+    def _error(mensaje):
+        flash(mensaje, "danger")
+        return _render_boletin_admin(boletin=boletin, filas=_filas_del_formulario(request.form),
+                                     form_data=request.form)
+
+    if LIGA.demo:
+        flash("En la demo no se guardan boletines.", "info")
+        return redirect(url_for("views.cargar_boletin"))
+    datos, error = _datos_boletin_form(request.form)
+    if error:
+        return _error(error)
+    archivo = request.files.get("archivo")
+    error = bol.validar_pdf(archivo, obligatorio=False)
+    if error:
+        return _error(error)
+    url_nueva = None
+    if archivo and archivo.filename:
+        url_nueva = _subir_pdf_boletin(archivo)
+        if not url_nueva:
+            return _error("No se pudo subir el PDF. Intentá de nuevo.")
+    url_vieja = boletin.archivo_url
+    try:
+        _guardar_boletin(boletin, datos, url_nueva)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al editar el boletín")
+        if url_nueva:
+            _borrar_pdf_boletin(url_nueva)
+        return _error("No se pudo guardar el boletín. Intentá de nuevo.")
+    if url_nueva:
+        _borrar_pdf_boletin(url_vieja)
+    invalidar_cache()
+    flash("Boletín actualizado.", "success")
+    return redirect(url_for("views.cargar_boletin"))
+
+
+@views.route('/eliminar_boletin/<int:id_boletin>', methods=['POST'])
+@admin_required
+def eliminar_boletin(id_boletin):
+    boletin = db.session.get(Boletin, id_boletin)
+    if boletin is None:
+        abort(404)
+    url = boletin.archivo_url
+    try:
+        db.session.delete(boletin)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al eliminar el boletín")
+        flash("No se pudo eliminar el boletín. Intentá de nuevo.", "danger")
+        return redirect(url_for("views.cargar_boletin"))
+    _borrar_pdf_boletin(url)
+    invalidar_cache()
+    flash("Boletín eliminado.", "success")
+    return redirect(url_for("views.cargar_boletin"))
+
 
 # CHEQUEO DE RESULTADOS PLAYOFF
 @views.route('/playoff/chequeo_resultados')

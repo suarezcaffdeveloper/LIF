@@ -1,0 +1,110 @@
+{#- Lista de boletines (acordeón por mes + filtro mayores/inferiores). El estilo lo pone cada tema (.bl-*). -#}
+{% set meses_cortos = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'] %}
+
+<div class="bl-filtros" role="group" aria-label="Filtrar boletines" data-bl-filtros>
+  <button type="button" class="bl-filtro is-activo" data-filtro="todos" aria-pressed="true">Todos</button>
+  <button type="button" class="bl-filtro" data-filtro="mayores" aria-pressed="false">Mayores</button>
+  <button type="button" class="bl-filtro" data-filtro="inferiores" aria-pressed="false">Inferiores</button>
+</div>
+
+<div class="bl-lista" data-bl-lista>
+  {% for etiqueta, items in grupos %}
+  <section class="bl-mes" data-bl-mes>
+    <h2 class="bl-mes-titulo">{{ etiqueta }}</h2>
+    {% for b in items %}
+    {% set s = b.sanciones %}
+    <details class="bl-item" data-bloque="{{ b.bloque }}" {{ 'open' if b.id_boletin == reciente }}>
+      <summary>
+        <span class="bl-fecha" aria-hidden="true"><b>{{ '%02d' % b.fecha.day }}</b><i>{{ meses_cortos[b.fecha.month - 1] }}</i></span>
+        <span class="bl-resumen">
+          <span class="bl-titulo">{{ b.titulo }}</span>
+          <span class="bl-meta">
+            <time datetime="{{ b.fecha.isoformat() }}">{{ b.fecha.strftime('%d/%m/%Y') }}</time>
+            <span class="bl-tag bl-tag-{{ b.bloque }}">{{ bloques[b.bloque] }}</span>
+            {% if s %}<span>{{ s|length }} sancionado{{ '' if s|length == 1 else 's' }}</span>{% endif %}
+            {% if b.id_boletin == reciente %}<span class="bl-tag bl-tag-nuevo">Último</span>{% endif %}
+          </span>
+        </span>
+        <span class="bl-flecha" aria-hidden="true"></span>
+      </summary>
+
+      <div class="bl-cuerpo">
+        <div class="bl-acciones">
+          <a class="bl-btn bl-btn-principal" href="{{ b.archivo_url }}" target="_blank" rel="noopener">Ver PDF</a>
+          <a class="bl-btn" href="{{ b.archivo_url|url_descarga }}" rel="noopener" download>Descargar</a>
+        </div>
+
+        {% if s %}
+        {% set con_club = s|selectattr('club')|list|length > 0 %}
+        {% set con_cat = s|selectattr('categoria')|list|length > 0 %}
+        {% set con_partido = s|selectattr('partido')|list|length > 0 %}
+        {% set con_art = s|selectattr('articulo')|list|length > 0 %}
+        <div class="bl-tabla-wrap">
+          <table class="bl-tabla">
+            <thead>
+              <tr>
+                <th scope="col">Jugador</th>
+                {% if con_club %}<th scope="col">Club</th>{% endif %}
+                {% if con_cat %}<th scope="col">Categoría</th>{% endif %}
+                {% if con_partido %}<th scope="col">Partido</th>{% endif %}
+                <th scope="col">Sanción</th>
+                {% if con_art %}<th scope="col">Artículo</th>{% endif %}
+              </tr>
+            </thead>
+            <tbody>
+              {% for f in s %}
+              <tr>
+                <td data-label="Jugador" class="bl-jugador">{{ f.jugador }}</td>
+                {% if con_club %}<td data-label="Club">{{ f.club or '' }}</td>{% endif %}
+                {% if con_cat %}<td data-label="Categoría">{{ f.categoria or '' }}</td>{% endif %}
+                {% if con_partido %}<td data-label="Partido">{{ f.partido or '' }}</td>{% endif %}
+                <td data-label="Sanción" class="bl-sancion">{{ f.sancion }}</td>
+                {% if con_art %}<td data-label="Artículo">{{ f.articulo or '' }}</td>{% endif %}
+              </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="bl-sin-resultados" data-bl-vacio hidden>No hay boletines para este filtro.</p>
+</div>
+
+<script>
+(function () {
+  var barra = document.querySelector('[data-bl-filtros]');
+  var lista = document.querySelector('[data-bl-lista]');
+  if (!barra || !lista) return;
+  var items = lista.querySelectorAll('.bl-item');
+  var meses = lista.querySelectorAll('[data-bl-mes]');
+  var vacio = lista.querySelector('[data-bl-vacio]');
+
+  function aplicar(filtro) {
+    var primero = null;
+    items.forEach(function (el) {
+      var visible = filtro === 'todos' || el.dataset.bloque === filtro || el.dataset.bloque === 'ambos';
+      el.hidden = !visible;
+      if (visible && !primero) primero = el;
+      el.open = false;
+    });
+    if (primero) primero.open = true;
+    meses.forEach(function (m) { m.hidden = !m.querySelector('.bl-item:not([hidden])'); });
+    vacio.hidden = !!primero;
+  }
+
+  barra.addEventListener('click', function (e) {
+    var b = e.target.closest('.bl-filtro');
+    if (!b) return;
+    barra.querySelectorAll('.bl-filtro').forEach(function (x) {
+      var activo = x === b;
+      x.classList.toggle('is-activo', activo);
+      x.setAttribute('aria-pressed', activo ? 'true' : 'false');
+    });
+    aplicar(b.dataset.filtro);
+  });
+})();
+</script>

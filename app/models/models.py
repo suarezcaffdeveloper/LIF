@@ -310,6 +310,46 @@ class Video(db.Model):
         return f"<Video {self.titulo_video}>"
 
 
+class Boletin(db.Model):
+    """Boletín oficial de la liga: un PDF y, opcionalmente, la tabla de sancionados."""
+    __tablename__ = 'boletin'
+
+    id_boletin = db.Column(db.Integer, primary_key=True)
+    titulo = db.Column(db.String(300), nullable=False)
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    # 'mayores' / 'inferiores' / 'ambos'
+    bloque = db.Column(db.String(20), nullable=False, default='ambos', server_default='ambos')
+    archivo_url = db.Column(db.String(500), nullable=False)
+    creado = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
+    id_autor = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
+
+    sanciones = db.relationship(
+        'BoletinSancion', back_populates='boletin', lazy='select',
+        order_by='BoletinSancion.orden', cascade='all, delete-orphan',
+    )
+
+    def __repr__(self):
+        return f"<Boletin {self.titulo}>"
+
+
+class BoletinSancion(db.Model):
+    """Fila de la tabla de sancionados de un boletín (sin DNI: hay menores)."""
+    __tablename__ = 'boletin_sancion'
+
+    id = db.Column(db.Integer, primary_key=True)
+    id_boletin = db.Column(db.Integer, db.ForeignKey('boletin.id_boletin', ondelete='CASCADE'),
+                           nullable=False, index=True)
+    orden = db.Column(db.Integer, nullable=False, default=0)
+    jugador = db.Column(db.String(150), nullable=False)
+    club = db.Column(db.String(150), nullable=True)
+    categoria = db.Column(db.String(100), nullable=True)
+    partido = db.Column(db.String(200), nullable=True)
+    sancion = db.Column(db.String(150), nullable=False)
+    articulo = db.Column(db.String(100), nullable=True)
+
+    boletin = db.relationship('Boletin', back_populates='sanciones')
+
+
 # ---------------------------
 # Tabla/Vista: TABLA DE POSICIONES
 # Recomiendo implementarla en la BD como VIEW en lugar de tabla física.

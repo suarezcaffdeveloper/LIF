@@ -1,0 +1,110 @@
+"""Boletines oficiales: validación del PDF, URLs de Cloudinary y lectura de la tabla de sanciones."""
+import datetime
+import os
+import re
+
+BLOQUES = {"mayores": "Mayores", "inferiores": "Inferiores", "ambos": "Mayores e inferiores"}
+TITULO_MAX = 300
+PDF_MAX_BYTES = 10 * 1024 * 1024  # tope de Cloudinary en el plan gratuito
+FILAS_MAX = 300
+
+# (campo del formulario, atributo del modelo, largo máximo, obligatorio)
+COLUMNAS = (
+    ("jugador", "jugador", 150, True),
+    ("club", "club", 150, False),
+    ("categoria", "categoria", 100, False),
+    ("partido", "partido", 200, False),
+    ("sancion", "sancion", 150, True),
+    ("articulo", "articulo", 100, False),
+)
+
+MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
+         "agosto", "septiembre", "octubre", "noviembre", "diciembre")
+
+
+def validar_pdf(archivo, obligatorio=True):
+    """Mensaje de error si el archivo no es un PDF válido, o None.
+
+    Comprueba extensión, firma real (%PDF-) y tamaño máximo.
+    """
+    if not archivo or not archivo.filename:
+        return "Elegí el PDF del boletín." if obligatorio else None
+    if not archivo.filename.lower().endswith(".pdf"):
+        return "El boletín debe ser un archivo PDF."
+    cabecera = archivo.stream.read(5)
+    archivo.stream.seek(0, os.SEEK_END)
+    tamano = archivo.stream.tell()
+    archivo.stream.seek(0)
+    if cabecera != b"%PDF-":
+        return "El archivo no es un PDF válido."
+    if tamano > PDF_MAX_BYTES:
+        return f"El PDF supera el máximo de {PDF_MAX_BYTES // (1024 * 1024)} MB."
+    return None
+
+
+def leer_fecha(texto):
+    """Fecha ISO (yyyy-mm-dd) del formulario, o None si no es válida."""
+    try:
+        fecha = datetime.date.fromisoformat((texto or "").strip())
+    except ValueError:
+        return None
+    return fecha if fecha.year >= 2000 else None
+
+
+def leer_sanciones(form):
+    """Filas de la tabla de sanciones del formulario: (filas, error).
+
+    Las filas completamente vacías se ignoran. Jugador y sanción son obligatorios.
+    """
+    columnas = {campo: form.getlist(f"s_{campo}") for campo, _, _, _ in COLUMNAS}
+    cantidad = max((len(v) for v in columnas.values()), default=0)
+    filas = []
+    for i in range(cantidad):
+        fila = {}
+        for campo, atributo, largo, _ in COLUMNAS:
+            valores = columnas[campo]
+            texto = " ".join((valores[i] if i < len(valores) else "").split())
+            if len(texto) > largo:
+                return None, f"Fila {i + 1}: «{campo}» admite hasta {largo} caracteres."
+            fila[atributo] = texto or None
+        if not any(fila.values()):
+            continue
+        for campo, atributo, _, obligatorio in COLUMNAS:
+            if obligatorio and not fila[atributo]:
+                return None, f"Fila {i + 1}: falta completar «{campo}»."
+        filas.append(fila)
+    if len(filas) > FILAS_MAX:
+        return None, f"La tabla admite hasta {FILAS_MAX} filas."
+    return filas, None
+
+
+def url_descarga(url):
+    """URL de Cloudinary que fuerza la descarga (fl_attachment). Otras URLs, sin cambios."""
+    if not url or "res.cloudinary.com" not in url or "/image/upload/" not in url:
+        return url
+    antes, despues = url.split("/image/upload/", 1)
+    if despues.startswith("fl_attachment"):
+        return url
+    return f"{antes}/image/upload/fl_attachment/{despues}"
+
+
+_PUBLIC_ID = re.compile(r"/image/upload/(?:[^/]+/)*?(?:v\d+/)?(?P<id>[^?#]+?)(?:\.pdf)?(?:[?#].*)?$")
+
+
+def public_id_de_url(url):
+    """public_id de Cloudinary de un PDF subido por esta app, o None."""
+    if not url or "res.cloudinary.com" not in url:
+        return None
+    m = _PUBLIC_ID.search(url)
+    return m.group("id") if m else None
+
+
+def agrupar_por_mes(boletines):
+    """[(«Diciembre 2026», [boletines…])…] respetando el orden recibido (fecha descendente)."""
+    grupos = []
+    for b in boletines:
+        etiqueta = f"{MESES[b.fecha.month - 1].capitalize()} {b.fecha.year}"
+        if not grupos or grupos[-1][0] != etiqueta:
+            grupos.append((etiqueta, []))
+        grupos[-1][1].append(b)
+    return grupos

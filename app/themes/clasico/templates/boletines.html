@@ -1,0 +1,62 @@
+{% extends "base.html" %}
+{% block title %}{{ seccion.etiqueta }}{% endblock %}
+
+{% block extra_styles %}
+<style>
+.bl-page{max-width:900px;margin:0 auto;padding:48px 1.25rem 80px}
+.bl-page [hidden]{display:none!important}
+.bl-eyebrow{font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--verde);margin-bottom:10px}
+.bl-h1{font-family:'Barlow Condensed',sans-serif;font-size:clamp(2rem,6vw,3.2rem);font-weight:900;text-transform:uppercase;color:#fff;margin:0 0 24px;line-height:1}
+
+.bl-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
+.bl-filtro{font:700 .9rem 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:0 18px;min-height:44px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:var(--texto-dim);cursor:pointer}
+.bl-filtro.is-activo{background:var(--verde);border-color:var(--verde);color:#000}
+.bl-filtro:focus-visible,.bl-btn:focus-visible,.bl-item summary:focus-visible{outline:2px solid var(--verde);outline-offset:2px}
+
+.bl-mes{margin-bottom:28px}
+.bl-mes-titulo{font:700 .85rem 'Barlow Condensed',sans-serif;letter-spacing:.2em;text-transform:uppercase;color:var(--texto-dim);margin:0 0 10px;padding-bottom:8px;border-bottom:1px solid var(--borde)}
+.bl-item{background:var(--panel);border:1px solid var(--borde);border-radius:12px;margin-bottom:10px}
+.bl-item[open]{border-color:var(--verde)}
+.bl-item summary{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;list-style:none;min-height:60px}
+.bl-item summary::-webkit-details-marker{display:none}
+.bl-fecha{flex:none;width:50px;text-align:center;color:var(--verde)}
+.bl-fecha b{display:block;font:900 1.6rem/1 'Barlow Condensed',sans-serif}
+.bl-fecha i{display:block;font:700 .72rem/1.2 'Barlow Condensed',sans-serif;letter-spacing:.16em;font-style:normal}
+.bl-resumen{flex:1;min-width:0}
+.bl-titulo{display:block;font:800 1.2rem/1.1 'Barlow Condensed',sans-serif;color:#fff;overflow-wrap:anywhere}
+.bl-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:6px;font:600 .8rem 'Barlow Condensed',sans-serif;letter-spacing:.08em;text-transform:uppercase;color:var(--texto-dim)}
+.bl-tag{padding:2px 9px;border-radius:999px;border:1px solid var(--borde);color:var(--texto)}
+.bl-tag-nuevo{background:var(--verde);border-color:var(--verde);color:#000}
+.bl-flecha{flex:none;width:9px;height:9px;border-right:2px solid var(--texto-dim);border-bottom:2px solid var(--texto-dim);transform:rotate(45deg);margin:0 4px 4px 0}
+.bl-item[open] .bl-flecha{transform:rotate(-135deg);margin-bottom:-4px}
+.bl-cuerpo{padding:2px 16px 18px;border-top:1px solid var(--borde)}
+.bl-acciones{display:flex;gap:10px;flex-wrap:wrap;margin:14px 0}
+.bl-btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 20px;border-radius:999px;border:1px solid var(--borde);color:var(--texto);font:700 .9rem 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;text-decoration:none}
+.bl-btn-principal{background:var(--verde);border-color:var(--verde);color:#000}
+.bl-tabla-wrap{overflow-x:auto;border:1px solid var(--borde);border-radius:10px}
+.bl-tabla{width:100%;border-collapse:collapse;font-size:.95rem}
+.bl-tabla th{padding:10px 14px;text-align:left;font:700 .75rem 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--texto-dim);background:rgba(255,255,255,.04);white-space:nowrap}
+.bl-tabla td{padding:10px 14px;border-top:1px solid var(--borde);vertical-align:top;color:var(--texto)}
+.bl-jugador{font-weight:600;color:#fff}
+.bl-sancion{font-weight:700;color:#ff6b6b;white-space:nowrap}
+.bl-sin-resultados{padding:40px 16px;text-align:center;color:var(--texto-dim)}
+@media(max-width:640px){
+  .bl-acciones .bl-btn{flex:1}
+  .bl-tabla-wrap{border:0}
+  .bl-tabla,.bl-tabla tbody,.bl-tabla tr,.bl-tabla td{display:block}
+  .bl-tabla thead{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  .bl-tabla tr{margin-bottom:10px;border:1px solid var(--borde);border-radius:10px;padding:6px 0}
+  .bl-tabla td{border:0;display:flex;justify-content:space-between;gap:16px;padding:6px 14px;text-align:right}
+  .bl-tabla td::before{content:attr(data-label);flex:none;font:700 .72rem/1.6 'Barlow Condensed',sans-serif;letter-spacing:.14em;text-transform:uppercase;color:var(--texto-dim);text-align:left}
+  .bl-sancion{white-space:normal}
+}
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="bl-page">
+  <div class="bl-eyebrow">Información oficial</div>
+  <h1 class="bl-h1">{{ seccion.etiqueta }}</h1>
+  {% include "_boletines_lista.html" %}
+</div>
+{% endblock %}
