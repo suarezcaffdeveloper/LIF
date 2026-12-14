@@ -6306,6 +6306,32 @@ def eliminar_boletin(id_boletin):
     return redirect(url_for("views.cargar_boletin"))
 
 
+@views.route('/boletin/importar_sanciones', methods=['POST'])
+@admin_required
+def importar_sanciones_boletin():
+    """Lee una planilla (.xlsx, .csv o Google Sheets) y devuelve las filas para revisarlas en el
+    formulario. No guarda nada: el boletín se publica recién con el botón del formulario.
+
+    CSRF: lo valida CSRFProtect (cabecera X-CSRFToken desde el formulario).
+    """
+    try:
+        url = (request.form.get("sheets_url") or "").strip()
+        if url:
+            df = _leer_csv(_leer_sheet(url))
+        else:
+            archivo = request.files.get("archivo")
+            if not archivo or not archivo.filename:
+                raise ImportacionInvalida("Elegí un archivo o pegá el enlace de una hoja de Google Sheets.")
+            df = _dataframe_desde_archivo(archivo)
+        filas, avisos = bol.filas_desde_planilla(df)
+    except (ImportacionInvalida, ValueError) as exc:
+        return jsonify(error=str(exc)), 400
+    except Exception:
+        current_app.logger.exception("Error al importar las sanciones del boletín")
+        return jsonify(error="No se pudo leer la planilla. Verificá el archivo e intentá de nuevo."), 500
+    return jsonify(filas=filas, avisos=avisos)
+
+
 # CHEQUEO DE RESULTADOS PLAYOFF
 @views.route('/playoff/chequeo_resultados')
 @admin_required

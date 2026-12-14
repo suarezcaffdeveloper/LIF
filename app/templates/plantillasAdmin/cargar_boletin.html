@@ -13,13 +13,25 @@
   .bl-filas { display: flex; flex-direction: column; gap: 10px; margin: 14px 0; }
   .bl-fila { display: grid; gap: 8px; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; align-items: end; padding: 12px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
   .bl-fila label { font-size: 12px; font-weight: 600; color: var(--muted); display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .bl-import { margin: 14px 0 0; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface-2); }
+  .bl-import > summary { cursor: pointer; padding: 12px 14px; font-weight: 600; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 44px; }
+  .bl-import > summary::-webkit-details-marker { display: none; }
+  .bl-import > summary::after { content: "+"; font-size: 20px; line-height: 1; color: var(--muted); }
+  .bl-import[open] > summary::after { content: "\2212"; }
+  .bl-import-cuerpo { padding: 0 14px 14px; display: grid; gap: 14px; }
+  .bl-import-origenes { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; align-items: end; }
+  .bl-import code { background: var(--surface); padding: 1px 6px; border-radius: 5px; font-size: 12.5px; }
+  .bl-import-msg { font-size: 13.5px; margin: 0; }
+  .bl-import-msg.ok { color: var(--ok); }
+  .bl-import-msg.err { color: var(--danger); }
+  .bl-import-avisos { margin: 6px 0 0; padding-left: 18px; font-size: 13px; color: var(--warn); max-height: 180px; overflow: auto; }
   .bl-lista { margin-top: 28px; }
   .bl-lista h3 { margin: 0 0 12px; font-size: 16px; }
   .bl-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
   .bl-acciones form { margin: 0; }
   .bl-nombre { font-weight: 600; overflow-wrap: anywhere; }
   @media (max-width: 900px) {
-    .bl-tres { grid-template-columns: 1fr; }
+    .bl-tres, .bl-import-origenes { grid-template-columns: 1fr; }
     .bl-fila { grid-template-columns: 1fr 1fr; }
     .bl-fila .bl-quitar { grid-column: 1 / -1; }
   }
@@ -67,6 +79,31 @@
     <div class="bl-sec">
       <h3>Tabla de sancionados <span class="ad-hint">(opcional)</span></h3>
       <p class="bl-aviso">Sin DNI: en inferiores hay menores de edad. Jugador y sanción son obligatorios en cada fila.</p>
+      <details class="bl-import" id="bl-import">
+        <summary>Importar desde Excel o Google Sheets</summary>
+        <div class="bl-import-cuerpo">
+          <p class="bl-aviso">
+            La primera fila tiene que ser el encabezado, con columnas como <code>JUGADOR</code>, <code>CLUB</code>,
+            <code>CATEGORÍA</code> (o <code>DIVISIÓN</code>), <code>PARTIDO</code>, <code>SANCIÓN</code> y
+            <code>ARTÍCULO</code> (o <code>NORMA</code>). El DNI y cualquier otra columna se ignoran.
+            Las filas se agregan a la tabla para que las revises antes de publicar.
+          </p>
+          <div class="bl-import-origenes">
+            <div class="ad-field">
+              <label for="imp-archivo">Archivo (.xlsx o .csv, hasta 2 MB)</label>
+              <input type="file" id="imp-archivo" accept=".xlsx,.csv">
+            </div>
+            <div class="ad-field">
+              <label for="imp-url">o enlace de Google Sheets (público)</label>
+              <input type="url" id="imp-url" placeholder="https://docs.google.com/spreadsheets/d/...">
+            </div>
+          </div>
+          <div class="ad-row">
+            <button type="button" class="ad-btn ad-btn-sm" id="imp-boton">Importar a la tabla</button>
+          </div>
+          <div id="imp-resultado" aria-live="polite"></div>
+        </div>
+      </details>
       <div class="bl-filas" id="filas">
         {% for f in filas %}
         <div class="bl-fila">
@@ -151,6 +188,57 @@
   filas.addEventListener("click", e => {
     const b = e.target.closest(".bl-quitar");
     if (b) b.closest(".bl-fila").remove();
+  });
+  // ── IMPORTAR SANCIONADOS DESDE UNA PLANILLA ──
+  const csrf = document.querySelector('#form-boletin input[name="csrf_token"]').value;
+  const boton = document.getElementById("imp-boton");
+  const salida = document.getElementById("imp-resultado");
+  const CAMPOS = ["jugador", "club", "categoria", "partido", "sancion", "articulo"];
+  const mensaje = (texto, clase, avisos) => {
+    salida.replaceChildren();
+    const p = document.createElement("p");
+    p.className = "bl-import-msg " + clase;
+    p.textContent = texto;
+    salida.appendChild(p);
+    if (avisos && avisos.length) {
+      const ul = document.createElement("ul");
+      ul.className = "bl-import-avisos";
+      avisos.forEach(a => { const li = document.createElement("li"); li.textContent = a; ul.appendChild(li); });
+      salida.appendChild(ul);
+    }
+  };
+  // Enter en el campo del enlace importaría; sin esto enviaría (y publicaría) el boletín entero.
+  document.getElementById("imp-url").addEventListener("keydown", e => {
+    if (e.key === "Enter") { e.preventDefault(); boton.click(); }
+  });
+  boton.addEventListener("click", async () => {
+    const archivo = document.getElementById("imp-archivo").files[0];
+    const url = document.getElementById("imp-url").value.trim();
+    if (!archivo && !url) { mensaje("Elegí un archivo o pegá el enlace de una hoja de Google Sheets.", "err"); return; }
+    const datos = new FormData();
+    if (archivo) datos.append("archivo", archivo); else datos.append("sheets_url", url);
+    boton.disabled = true; mensaje("Leyendo la planilla…", "");
+    try {
+      const r = await fetch("{{ url_for('views.importar_sanciones_boletin') }}", {
+        method: "POST", body: datos, headers: { "X-CSRFToken": csrf }, credentials: "same-origin" });
+      const json = await r.json().catch(() => ({}));
+      if (!r.ok) { mensaje(json.error || "No se pudo leer la planilla.", "err"); return; }
+      // Si la tabla solo tiene filas vacías, se reemplazan; si tiene datos, se agrega al final.
+      filas.querySelectorAll(".bl-fila").forEach(f => {
+        if ([...f.querySelectorAll("input")].every(i => !i.value.trim())) f.remove();
+      });
+      json.filas.forEach(fila => {
+        const nodo = tpl.content.firstElementChild.cloneNode(true);
+        CAMPOS.forEach(c => { nodo.querySelector('[name="s_' + c + '"]').value = fila[c] || ""; });
+        filas.appendChild(nodo);
+      });
+      const n = json.filas.length;
+      mensaje("Se agregaron " + n + " fila" + (n === 1 ? "" : "s") + " a la tabla. Revisalas antes de publicar.", "ok", json.avisos);
+      document.getElementById("imp-archivo").value = ""; document.getElementById("imp-url").value = "";
+      filas.lastElementChild && filas.lastElementChild.scrollIntoView({ block: "nearest" });
+    } catch (e) {
+      mensaje("No se pudo conectar con el servidor. Intentá de nuevo.", "err");
+    } finally { boton.disabled = false; }
   });
   document.querySelectorAll(".js-eliminar").forEach(f => f.addEventListener("submit", e => {
     if (!confirm("¿Eliminar el boletín «" + f.dataset.titulo + "»? No se puede deshacer.")) e.preventDefault();

@@ -14,7 +14,7 @@ LIGA = Liga(
     icono_fondo="#FFFFFF",
     url_publica="https://lif-1.onrender.com",
     email_remitente="Liga Interprovincial <infoligainterprovincial@gmail.com>",
-    secciones=("boletines", "campeones", "parte_arbitral", "sanciones"),
+    secciones=("boletines", "campeones", "parte_arbitral"),
     categorias=(
         Categoria("primera", "Primera", "Primera División", "mayores"),
         Categoria("reserva", "Reserva", "Reserva", "mayores"),

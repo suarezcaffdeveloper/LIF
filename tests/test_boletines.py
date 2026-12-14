@@ -308,3 +308,153 @@ class TestUtilidades:
         b = [B(datetime.date(2026, 12, 9)), B(datetime.date(2026, 12, 2)), B(datetime.date(2025, 12, 30))]
         grupos = bol.agrupar_por_mes(b)
         assert [(g[0], len(g[1])) for g in grupos] == [("Diciembre 2026", 2), ("Diciembre 2025", 1)]
+
+
+# ───────────── Importación de sancionados desde una planilla ─────────────
+import openpyxl  # noqa: E402
+import pandas as pd  # noqa: E402
+
+from app.routes import views as vistas  # noqa: E402
+
+RUTA_IMPORT = "/boletin/importar_sanciones"
+
+
+def df(cabecera, filas):
+    return pd.DataFrame(filas, columns=cabecera)
+
+
+def xlsx(cabecera, filas):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(list(cabecera))
+    for f in filas:
+        ws.append(list(f))
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+def importar(c, contenido=None, nombre="s.xlsx", **form):
+    d = dict(form)
+    if contenido is not None:
+        d["archivo"] = (io.BytesIO(contenido), nombre)
+    return c.post(RUTA_IMPORT, data=d, content_type="multipart/form-data",
+                  headers={"X-CSRFToken": token_de(c, RUTA)})
+
+
+class TestParseoDePlanilla:
+    def test_reconoce_encabezados_del_tribunal_e_ignora_dni_y_fecha(self):
+        d = df(["PARTIDO", "DIVISIÓN", "FECHA", "JUGADOR", "DNI", "CLUB", "SANCIÓN", "NORMA"],
+               [["A vs B", "6TA", "6-12", "ALMIRANDA BENJAMIN", "50.249.971", "BRANDSEN", "3 FECHAS", "186 207"]])
+        filas, avisos = bol.filas_desde_planilla(d)
+        assert filas == [{"jugador": "ALMIRANDA BENJAMIN", "club": "BRANDSEN", "categoria": "6TA",
+                          "partido": "A vs B", "sancion": "3 FECHAS", "articulo": "186 207"}]
+        assert avisos == []
+        assert "50.249.971" not in str(filas)
+
+    def test_encabezados_sin_importar_mayusculas_tildes_ni_signos(self):
+        d = df(["  jugador ", "Categoría", "Sanción", "Artículo."], [["Perez", "7ma", "2 fechas", "186"]])
+        assert bol.filas_desde_planilla(d)[0][0]["categoria"] == "7ma"
+
+    def test_apellido_y_nombre_en_columnas_separadas(self):
+        d = df(["Apellido", "Nombre", "Sanción"], [["Perez", "Juan", "1 fecha"]])
+        assert bol.filas_desde_planilla(d)[0][0]["jugador"] == "Perez Juan"
+
+    def test_solo_nombre_se_toma_como_jugador(self):
+        d = df(["Nombre", "Sanción"], [["Perez Juan", "1 fecha"]])
+        assert bol.filas_desde_planilla(d)[0][0]["jugador"] == "Perez Juan"
+
+    def test_titulos_de_seccion_y_filas_vacias_se_saltean_sin_avisar(self):
+        d = df(["Partido", "Jugador", "Sanción"],
+               [["DIVISIONAL A", None, None], [None, None, None], ["A vs B", "Perez", "1 fecha"]])
+        filas, avisos = bol.filas_desde_planilla(d)
+        assert [f["jugador"] for f in filas] == ["Perez"] and avisos == []
+
+    def test_fila_incompleta_se_incluye_con_aviso_y_numero_de_fila(self):
+        d = df(["Jugador", "Sanción"], [["Perez", "1 fecha"], ["", "3 fechas"], ["Lopez", None]])
+        filas, avisos = bol.filas_desde_planilla(d)
+        assert len(filas) == 3
+        assert any("Fila 3" in a and "jugador" in a for a in avisos)
+        assert any("Fila 4" in a and "sancion" in a for a in avisos)
+
+    def test_numeros_enteros_no_traen_punto_cero(self):
+        d = df(["Jugador", "Sanción", "Artículo"], [["Perez", 3.0, 186.0]])
+        f = bol.filas_desde_planilla(d)[0][0]
+        assert (f["sancion"], f["articulo"]) == ("3", "186")
+
+    def test_valores_largos_se_recortan_con_aviso(self):
+        d = df(["Jugador", "Sanción"], [["x" * 200, "1 fecha"]])
+        filas, avisos = bol.filas_desde_planilla(d)
+        assert len(filas[0]["jugador"]) == 150 and any("recort" in a for a in avisos)
+
+    @pytest.mark.parametrize("cabecera", [["Club", "Partido"], ["Jugador", "Club"], ["Sanción", "Club"]])
+    def test_sin_columnas_obligatorias_da_error_claro(self, cabecera):
+        with pytest.raises(ValueError, match="jugador y sanción"):
+            bol.filas_desde_planilla(df(cabecera, [["a", "b"]]))
+
+    def test_planilla_sin_sancionados(self):
+        with pytest.raises(ValueError, match="no tiene sancionados"):
+            bol.filas_desde_planilla(df(["Jugador", "Sanción"], [[None, None]]))
+
+    def test_demasiadas_filas(self, monkeypatch):
+        monkeypatch.setattr(bol, "IMPORT_FILAS_MAX", 2)
+        with pytest.raises(ValueError, match="máximo"):
+            bol.filas_desde_planilla(df(["Jugador", "Sanción"], [["a", "1"], ["b", "1"], ["c", "1"]]))
+
+
+class TestEndpointImportar:
+    def test_devuelve_filas_de_un_xlsx_sin_guardar_nada(self, app, admin):
+        contenido = xlsx(["JUGADOR", "DNI", "CLUB", "SANCIÓN"], [["Perez Juan", "11.111.111", "Brandsen", "3 fechas"]])
+        r = importar(admin, contenido)
+        assert r.status_code == 200
+        j = r.get_json()
+        assert j["filas"][0]["jugador"] == "Perez Juan" and j["avisos"] == []
+        assert "11.111.111" not in r.get_data(as_text=True)
+        assert boletines(app) == []
+
+    def test_acepta_csv(self, admin):
+        r = importar(admin, "Jugador,Sanción\nPerez,1 fecha\n".encode(), nombre="s.csv")
+        assert r.status_code == 200 and r.get_json()["filas"][0]["sancion"] == "1 fecha"
+
+    def test_google_sheets(self, admin, monkeypatch):
+        monkeypatch.setattr(vistas, "_leer_sheet", lambda url: b"Jugador,Sanci\xc3\xb3n\nGomez,2 fechas\n")
+        r = importar(admin, sheets_url="https://docs.google.com/spreadsheets/d/abc123/edit")
+        assert r.status_code == 200 and r.get_json()["filas"][0]["jugador"] == "Gomez"
+
+    def test_sheets_invalido_da_error(self, admin):
+        r = importar(admin, sheets_url="https://evil.example/x")
+        assert r.status_code == 400 and "inválida" in r.get_json()["error"]
+
+    @pytest.mark.parametrize("contenido,nombre", [
+        (b"no soy un excel", "s.xlsx"),
+        (b"%PDF-1.4 hola", "s.pdf"),
+        (b"", "s.csv"),
+    ])
+    def test_archivos_invalidos(self, admin, contenido, nombre):
+        r = importar(admin, contenido, nombre=nombre)
+        assert r.status_code == 400 and r.get_json()["error"]
+
+    def test_sin_archivo_ni_enlace(self, admin):
+        r = importar(admin)
+        assert r.status_code == 400
+
+    def test_columnas_faltantes_dan_error_legible(self, admin):
+        r = importar(admin, xlsx(["Club", "Partido"], [["a", "b"]]))
+        assert r.status_code == 400 and "JUGADOR" in r.get_json()["error"]
+
+    def test_solo_admin(self, app, cliente):
+        assert cliente.post(RUTA_IMPORT).status_code in (302, 400, 401, 403)
+        _crear_usuario(app, "per2@test.local", "periodista")
+        _login(cliente, "per2@test.local")
+        r = cliente.post(RUTA_IMPORT, data={"archivo": (io.BytesIO(b"x"), "s.csv")},
+                         content_type="multipart/form-data")
+        assert r.status_code in (302, 400, 401, 403)
+
+    def test_exige_csrf(self, admin):
+        r = admin.post(RUTA_IMPORT, data={"archivo": (io.BytesIO(b"Jugador,Sanci\xc3\xb3n\na,b\n"), "s.csv")},
+                       content_type="multipart/form-data")
+        assert r.status_code in (400, 403)
+
+    def test_el_formulario_trae_el_panel_de_importacion(self, admin):
+        html = admin.get(RUTA).get_data(as_text=True)
+        assert "Importar desde Excel" in html and "/boletin/importar_sanciones" in html

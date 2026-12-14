@@ -108,3 +108,100 @@ def agrupar_por_mes(boletines):
             grupos.append((etiqueta, []))
         grupos[-1][1].append(b)
     return grupos
+
+
+# ───────────── Importación de sancionados desde una planilla ─────────────
+# Encabezados reconocidos por campo (ya normalizados: minúsculas, sin tildes ni signos).
+# El DNI y cualquier otra columna que no figure acá se descartan: nunca se leen ni se guardan.
+ALIAS_COLUMNAS = {
+    "jugador": ("jugador", "jugadores", "apellido y nombre", "apellido y nombres", "apellido nombre",
+                "nombre y apellido", "sancionado"),
+    "club": ("club", "equipo", "institucion"),
+    "categoria": ("categoria", "division", "cat", "div"),
+    "partido": ("partido", "encuentro", "cruce"),
+    "sancion": ("sancion", "pena", "suspension", "castigo"),
+    "articulo": ("articulo", "articulos", "norma", "normas", "art", "arts", "reglamento"),
+}
+IMPORT_FILAS_MAX = FILAS_MAX
+
+
+def _normalizar_encabezado(texto):
+    import unicodedata
+    texto = unicodedata.normalize("NFKD", str(texto)).encode("ascii", "ignore").decode()
+    return " ".join(re.sub(r"[^a-z0-9]+", " ", texto.lower()).split())
+
+
+def _celda(valor):
+    """Texto de una celda: '' si está vacía, sin '.0' en los números enteros, espacios normalizados."""
+    if valor is None:
+        return ""
+    try:
+        if valor != valor:  # NaN
+            return ""
+    except Exception:
+        pass
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
+    return " ".join(str(valor).split())
+
+
+def _mapear_columnas(columnas):
+    """{campo: nombre_de_columna_original} según los encabezados reconocidos."""
+    normalizadas = {col: _normalizar_encabezado(col) for col in columnas}
+    mapa = {}
+    for campo, alias in ALIAS_COLUMNAS.items():
+        for col, norm in normalizadas.items():
+            if norm in alias and col not in mapa.values():
+                mapa[campo] = col
+                break
+    if "jugador" not in mapa:  # "APELLIDO" + "NOMBRE" en columnas separadas, o solo "NOMBRE"
+        por_norm = {norm: col for col, norm in normalizadas.items()}
+        if "apellido" in por_norm and "nombre" in por_norm:
+            mapa["_apellido"], mapa["_nombre"] = por_norm["apellido"], por_norm["nombre"]
+        elif "nombre" in por_norm:
+            mapa["jugador"] = por_norm["nombre"]
+    return mapa
+
+
+def filas_desde_planilla(df):
+    """Convierte un DataFrame en filas de sanciones: (filas, avisos).
+
+    Lanza ValueError con un mensaje apto para el administrador si no hay columna de jugador
+    ni de sanción. Las filas sin jugador ni sanción (títulos de sección como «DIVISIONAL A»,
+    renglones en blanco) se saltean sin avisar; las incompletas se incluyen con un aviso para
+    que se corrijan en la tabla antes de publicar.
+    """
+    mapa = _mapear_columnas(list(df.columns))
+    if ("jugador" not in mapa and "_apellido" not in mapa) or "sancion" not in mapa:
+        raise ValueError(
+            "No encontré las columnas de jugador y sanción. La primera fila de la planilla debe ser "
+            "el encabezado, con nombres como JUGADOR, CLUB, CATEGORÍA (o DIVISIÓN), PARTIDO, SANCIÓN "
+            "y ARTÍCULO (o NORMA). El DNI se ignora."
+        )
+    if len(df) > IMPORT_FILAS_MAX:
+        raise ValueError(f"La planilla supera el máximo de {IMPORT_FILAS_MAX} filas.")
+
+    largos = {atributo: largo for _, atributo, largo, _ in COLUMNAS}
+    filas, avisos = [], []
+    for i, (_, registro) in enumerate(df.iterrows()):
+        n = i + 2  # número de fila en la planilla (la 1 es el encabezado)
+        fila = {atributo: "" for atributo in largos}
+        for campo in largos:
+            if campo == "jugador" and "_apellido" in mapa:
+                fila["jugador"] = " ".join(
+                    p for p in (_celda(registro.get(mapa["_apellido"])), _celda(registro.get(mapa["_nombre"]))) if p)
+            elif campo in mapa:
+                fila[campo] = _celda(registro.get(mapa[campo]))
+        if not fila["jugador"] and not fila["sancion"]:
+            continue
+        faltan = [c for c in ("jugador", "sancion") if not fila[c]]
+        if faltan:
+            avisos.append(f"Fila {n}: falta {' y '.join(faltan)}; completala o quitala antes de publicar.")
+        for atributo, largo in largos.items():
+            if len(fila[atributo]) > largo:
+                fila[atributo] = fila[atributo][:largo]
+                avisos.append(f"Fila {n}: «{atributo}» se recortó a {largo} caracteres.")
+        filas.append(fila)
+    if not filas:
+        raise ValueError("La planilla no tiene sancionados para importar.")
+    return filas, avisos
