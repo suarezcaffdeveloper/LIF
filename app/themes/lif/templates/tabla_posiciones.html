@@ -19,7 +19,6 @@
 
 .tp-main{background:var(--crema);padding:36px 0 96px}
 .tp-grid{display:grid;gap:24px;align-items:start}
-@media(min-width:1000px){.tp-grid{grid-template-columns:minmax(0,1fr) 320px}}
 
 /* Tarjeta base: papel sobre crema, borde y sombra para que se note el límite */
 .tp-card{background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;overflow:hidden;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
@@ -149,36 +148,7 @@
       {% endif %}
     </div>
 
-    <aside class="tp-side">
-      <div class="tp-card">
-        <div class="tp-card-h"><h2>Estadísticas</h2></div>
-        {% if stats %}
-        {% for etiqueta, e, detalle in [
-          ('Más goleador', stats.mas_goleador, stats.mas_goleador.goles_a_favor ~ ' goles a favor'),
-          ('Menos goleado', stats.menos_goleado, stats.menos_goleado.goles_en_contra ~ ' goles en contra'),
-          ('Mejor diferencia', stats.mejor_diferencia, '+' ~ stats.mejor_diferencia.diferencia_gol ~ ' de diferencia')] %}
-        <div class="tp-stat">
-          <img class="crest" loading="lazy" src="{{ e.escudo_url | cdn(128) }}" alt="">
-          <div><small>{{ etiqueta }}</small><b>{{ e.nombre_equipo }}</b><span>{{ detalle }}</span></div>
-        </div>
-        {% endfor %}
-        {% else %}
-        <p class="tp-nota">No hay estadísticas disponibles.</p>
-        {% endif %}
-      </div>
-
-      <div class="tp-card">
-        <div class="tp-card-h"><h2>Cruces de la fase final</h2></div>
-        {% if cruces %}
-          {% for a, b in cruces %}
-          <div class="tp-cr"><span>{{ a.nombre_equipo }}</span><em>VS</em><span>{{ b.nombre_equipo }}</span></div>
-          {% endfor %}
-        {% else %}
-        <p class="tp-nota">No hay suficientes equipos para definir cruces.</p>
-        {% endif %}
-      </div>
-    </aside>
-
   </div>
+  <div class="wrap">{% include "_estadisticas_equipos.html" %}</div>
 </section>
 {% endblock %}

@@ -10,6 +10,7 @@ from collections import defaultdict
 from ..database.db import db, DEMO_ROLE
 from sqlalchemy import func, or_, and_, literal
 from sqlalchemy.orm import joinedload, selectinload
+from app.utils.estadisticas import calcular_estadisticas as calcular_estadisticas_equipos
 from app.utils.email_utils import jornada_completa, enviar_mail_contacto
 from app.utils.capturas_redes import generar_capturas_jornada, BLOQUES_CATEGORIAS
 from app.ligas import LIGA, FORMATO, HISTORIAL, SECCIONES, SECCIONES_MENU
@@ -959,6 +960,29 @@ def calcular_rachas(tabla, categoria, torneo_activo=None):
                 lista.append("G" if gf > gc else "E" if gf == gc else "P")
 
     return {e['nombre_equipo']: ultimos[e['id_equipo']] for e in tabla}
+def partidos_regulares_cronologicos(categoria, torneo_activo=None):
+    """Partidos jugados de la fase regular, del más viejo al más nuevo, como
+    (local_id, visita_id, goles_local, goles_visita). Base de las estadísticas de equipos."""
+    if torneo_activo is None:
+        torneo_activo = _torneo_activo()
+    if not torneo_activo:
+        return []
+    filas = (
+        db.session.query(
+            Partido.equipo_local_id, Partido.equipo_visitante_id,
+            Partido.goles_local, Partido.goles_visitante,
+        )
+        .outerjoin(Fase, Partido.fase_id == Fase.id)
+        .filter(
+            func.lower(Partido.categoria) == categoria.lower(),
+            Partido.jugado == True,
+            Partido.torneo_id == torneo_activo.id,
+            or_(Partido.fase_id == None, Fase.nombre == "Regular"),
+        )
+        .order_by(Partido.fecha_partido.asc(), Partido.id.asc())
+        .all()
+    )
+    return [tuple(f) for f in filas]
 # ===========================================
 # RUTA DE RECALCULO MANUAL (DEBUG)
 # ===========================================
@@ -996,6 +1020,7 @@ def tabla_posiciones(categoria):
             tabla=[],
             categoria=categoria,
             stats=None,
+            estadisticas=[],
             rachas={},
             cruces=[]
         )
@@ -1010,6 +1035,9 @@ def tabla_posiciones(categoria):
     # Rachas
     rachas = calcular_rachas(tabla, categoria)
 
+    # Tarjetas de estadísticas (mejor local, racha, goleada...)
+    estadisticas = calcular_estadisticas_equipos(tabla, partidos_regulares_cronologicos(categoria))
+
     # Cruces
     cruces = FORMATO.cruces_clasificados(tabla)
 
@@ -1018,6 +1046,7 @@ def tabla_posiciones(categoria):
         tabla=tabla,
         categoria=categoria,
         stats=stats,
+        estadisticas=estadisticas,
         rachas=rachas,
         cruces=cruces
     )

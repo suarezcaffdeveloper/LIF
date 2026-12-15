@@ -1,0 +1,35 @@
+{# Estadísticas de equipos bajo la tabla de posiciones. Recibe `estadisticas` (ver app/utils/estadisticas.py).
+   Los colores salen de variables del tema con valores de respaldo, así que sirve en cualquier tema. #}
+{% if estadisticas %}
+<section class="est" aria-labelledby="est-t">
+  <h2 id="est-t" class="est-t">Estadísticas</h2>
+  <div class="est-g">
+    {% for s in estadisticas %}
+    <article class="est-c">
+      <small>{{ s.etiqueta }}</small>
+      <div class="est-eq">
+        <img class="est-crest" loading="lazy" src="{{ s.equipo.escudo_url | cdn(96) }}" alt="">
+        <b>{{ s.equipo.nombre_equipo }}</b>
+      </div>
+      <div class="est-v"><strong>{{ s.valor }}</strong><span>{{ s.detalle }}</span></div>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+<style>
+.est{margin-top:40px;padding-top:28px;border-top:1px solid var(--linea-fuerte,rgba(128,128,128,.35))}
+.est-t{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:15px;letter-spacing:.2em;text-transform:uppercase;color:var(--tinta-dim,inherit);margin:0 0 18px}
+.est-g{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media(min-width:760px){.est-g{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:1100px){.est-g{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.est-c{display:flex;flex-direction:column;gap:12px;padding:16px 18px;background:var(--papel,transparent);border:1px solid var(--linea,rgba(128,128,128,.25));border-radius:12px;transition:border-color .2s}
+.est-c:hover{border-color:var(--azul,currentColor)}
+.est-c small{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--tinta-dim,inherit)}
+.est-eq{display:flex;align-items:center;gap:10px;min-width:0}
+.est-crest{width:30px;height:30px;flex:none;padding:3px;background:#fff;border:1px solid var(--linea,rgba(128,128,128,.25));border-radius:50%;object-fit:contain}
+.est-eq b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:18px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.est-v{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:auto}
+.est-v strong{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;line-height:1;color:var(--azul,inherit);font-variant-numeric:tabular-nums}
+.est-v span{font-size:13px;color:var(--tinta-dim,inherit)}
+</style>
+{% endif %}
