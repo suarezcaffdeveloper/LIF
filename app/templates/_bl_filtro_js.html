@@ -1,0 +1,35 @@
+{#- Filtro Mayores/Inferiores de las listas de boletines y designaciones (solo en el navegador). -#}
+<script>
+(function () {
+  var barra = document.querySelector('[data-bl-filtros]');
+  var lista = document.querySelector('[data-bl-lista]');
+  if (!barra || !lista) return;
+  var items = lista.querySelectorAll('.bl-item');
+  var meses = lista.querySelectorAll('[data-bl-mes]');
+  var vacio = lista.querySelector('[data-bl-vacio]');
+
+  function aplicar(filtro) {
+    var primero = null;
+    items.forEach(function (el) {
+      var visible = filtro === 'todos' || el.dataset.bloque === filtro || el.dataset.bloque === 'ambos';
+      el.hidden = !visible;
+      if (visible && !primero) primero = el;
+      el.open = false;
+    });
+    if (primero) primero.open = true;
+    meses.forEach(function (m) { m.hidden = !m.querySelector('.bl-item:not([hidden])'); });
+    vacio.hidden = !!primero;
+  }
+
+  barra.addEventListener('click', function (e) {
+    var b = e.target.closest('.bl-filtro');
+    if (!b) return;
+    barra.querySelectorAll('.bl-filtro').forEach(function (x) {
+      var activo = x === b;
+      x.classList.toggle('is-activo', activo);
+      x.setAttribute('aria-pressed', activo ? 'true' : 'false');
+    });
+    aplicar(b.dataset.filtro);
+  });
+})();
+</script>

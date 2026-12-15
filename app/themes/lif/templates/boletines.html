@@ -12,6 +12,7 @@
 .bl-main{background:var(--crema);padding:32px 0 96px}
 .bl-main [hidden]{display:none!important}
 
+.bl-nota{margin:0 0 20px;padding:12px 16px;border-left:3px solid var(--rojo);background:var(--papel);border-radius:0 10px 10px 0;font-size:15px;color:var(--tinta)}
 .bl-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:28px}
 .bl-filtro{font:600 15px/1 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:11px 18px;min-height:44px;border-radius:999px;border:1px solid var(--linea-fuerte);background:transparent;color:var(--tinta);cursor:pointer;transition:background .2s,color .2s,border-color .2s}
 .bl-filtro:hover{border-color:var(--azul)}
@@ -74,14 +75,14 @@
 {% block content %}
 <section class="bl-hero">
   <div class="wrap">
-    <span class="eyebrow">Información oficial</span>
+    <span class="eyebrow">{{ eyebrow|default("Información oficial") }}</span>
     <h1>{{ seccion.etiqueta }}</h1>
-    <p>Sanciones y resoluciones del Tribunal de Disciplina, fecha por fecha.</p>
+    <p>{{ bajada|default("Sanciones y resoluciones del Tribunal de Disciplina, fecha por fecha.") }}</p>
   </div>
 </section>
 <section class="bl-main">
   <div class="wrap">
-    {% include "_boletines_lista.html" %}
+    {% include lista_parcial|default("_boletines_lista.html") %}
   </div>
 </section>
 {% endblock %}

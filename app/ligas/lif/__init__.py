@@ -14,7 +14,7 @@ LIGA = Liga(
     icono_fondo="#FFFFFF",
     url_publica="https://lif-1.onrender.com",
     email_remitente="Liga Interprovincial <infoligainterprovincial@gmail.com>",
-    secciones=("boletines", "campeones", "parte_arbitral", "contacto"),
+    secciones=("boletines", "campeones", "designaciones", "contacto"),
     # PENDIENTE: completar con los datos reales de la liga (lo vacío no se muestra).
     # whatsapp: solo dígitos con código de país (ej. '5493410000000').
     contacto=Contacto(

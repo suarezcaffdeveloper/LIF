@@ -22,15 +22,16 @@ MESES = ("enero", "febrero", "marzo", "abril", "mayo", "junio", "julio",
          "agosto", "septiembre", "octubre", "noviembre", "diciembre")
 
 
-def validar_pdf(archivo, obligatorio=True):
+def validar_pdf(archivo, obligatorio=True, falta="Elegí el PDF del boletín."):
     """Mensaje de error si el archivo no es un PDF válido, o None.
 
-    Comprueba extensión, firma real (%PDF-) y tamaño máximo.
+    Comprueba extensión, firma real (%PDF-) y tamaño máximo. `falta` es el mensaje
+    cuando no se eligió archivo (cada sección pone el suyo).
     """
     if not archivo or not archivo.filename:
-        return "Elegí el PDF del boletín." if obligatorio else None
+        return falta if obligatorio else None
     if not archivo.filename.lower().endswith(".pdf"):
-        return "El boletín debe ser un archivo PDF."
+        return "El archivo debe ser un PDF."
     cabecera = archivo.stream.read(5)
     archivo.stream.seek(0, os.SEEK_END)
     tamano = archivo.stream.tell()

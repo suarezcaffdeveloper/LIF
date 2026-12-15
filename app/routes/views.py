@@ -1,7 +1,7 @@
 from flask import Response, session, Blueprint, current_app, g, has_request_context, render_template, jsonify, json, request, redirect, url_for, flash, abort
 from ..models.models import (
     Equipo, Partido, Jugador, Club, Video, Noticia, Usuario, JugadorEquipo, TablaPosiciones,
-     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada, Boletin, BoletinSancion,
+     EstadoJugadorPartido, Temporada, Torneo, Fase, CapturaJornada, Boletin, BoletinSancion, Designacion,
     MensajeContacto
 )
 import hashlib
@@ -308,10 +308,27 @@ def boletines():
                            reciente=lista[0].id_boletin, bloques=bol.BLOQUES)
 
 
-@views.route('/parte-arbitral')
+@views.route('/designaciones')
 @cache_publico
-def parte_arbitral():
-    return _seccion_vacia('parte_arbitral')
+def designaciones():
+    """Designaciones arbitrales (PDF por jornada), de la más nueva a la más vieja."""
+    seccion = SECCIONES['designaciones']
+    if seccion not in SECCIONES_MENU:
+        abort(404)
+    lista = Designacion.query.order_by(Designacion.fecha.desc(), Designacion.id_designacion.desc()).all()
+    if not lista:
+        return render_template('seccion_vacia.html', seccion=seccion)
+    return render_template('boletines.html', seccion=seccion, grupos=bol.agrupar_por_mes(lista),
+                           reciente=lista[0].id_designacion, bloques=bol.BLOQUES,
+                           lista_parcial='_designaciones_lista.html',
+                           bajada='Quién dirige cada partido, fecha por fecha.',
+                           eyebrow='Información oficial')
+
+
+@views.route('/parte-arbitral')
+def parte_arbitral_viejo():
+    """La sección se llamaba "Parte arbitral": se conserva el enlace."""
+    return redirect(url_for('views.designaciones'), code=301)
 
 
 @views.route('/sanciones')
@@ -6238,7 +6255,7 @@ def noticia_detalle(noticia_id):
 # BOLETINES - CARGA DEL ADMIN (PDF + tabla de sanciones opcional)
 #-----------------------------------------
 
-def _subir_pdf_boletin(archivo):
+def _subir_pdf_boletin(archivo, carpeta="boletines"):
     """Sube el PDF a Cloudinary y devuelve su URL (None en demo, False si falla).
 
     Va como `image`: Cloudinary entrega los PDF así y permite forzar la descarga (fl_attachment).
@@ -6248,7 +6265,7 @@ def _subir_pdf_boletin(archivo):
         return None
     try:
         resultado = cloudinary.uploader.upload(
-            archivo, folder=f"boletines/{LIGA.slug}", public_id=secrets.token_hex(16))
+            archivo, folder=f"{carpeta}/{LIGA.slug}", public_id=secrets.token_hex(16))
         return resultado.get("secure_url")
     except Exception:
         current_app.logger.exception("Falló la subida del boletín a Cloudinary")
@@ -6414,6 +6431,149 @@ def eliminar_boletin(id_boletin):
     invalidar_cache()
     flash("Boletín eliminado.", "success")
     return redirect(url_for("views.cargar_boletin"))
+
+
+#-----------------------------------------
+# DESIGNACIONES ARBITRALES - CARGA DEL ADMIN (solo el PDF de la jornada)
+#-----------------------------------------
+
+def _datos_designacion_form(form):
+    """Lee y valida título, fecha y bloque. Devuelve (datos, error)."""
+    titulo = " ".join((form.get("titulo") or "").split())
+    if not titulo:
+        return None, "El nombre de la designación es obligatorio."
+    if len(titulo) > bol.TITULO_MAX:
+        return None, f"El nombre admite hasta {bol.TITULO_MAX} caracteres."
+    fecha = bol.leer_fecha(form.get("fecha"))
+    if fecha is None:
+        return None, "Elegí una fecha válida."
+    bloque = (form.get("bloque") or "").strip()
+    if bloque not in bol.BLOQUES:
+        return None, "Elegí si es de mayores, inferiores o ambos."
+    return {"titulo": titulo, "fecha": fecha, "bloque": bloque}, None
+
+
+def _render_designacion_admin(designacion=None, form_data=None):
+    return render_template(
+        "plantillasAdmin/cargar_designacion.html", usuario=current_user, designacion=designacion,
+        form_data=form_data or {}, bloques=bol.BLOQUES, hoy=dt.date.today().isoformat(),
+        max_mb=bol.PDF_MAX_BYTES // (1024 * 1024),
+        designaciones=Designacion.query.order_by(
+            Designacion.fecha.desc(), Designacion.id_designacion.desc()).all(),
+    )
+
+
+def _guardar_designacion(designacion, datos, url_pdf):
+    designacion.titulo, designacion.fecha, designacion.bloque = datos["titulo"], datos["fecha"], datos["bloque"]
+    if url_pdf:
+        designacion.archivo_url = url_pdf
+
+
+_FALTA_PDF_DESIGNACION = "Elegí el PDF de las designaciones."
+
+
+@views.route('/cargar_designacion', methods=['GET', 'POST'])
+@admin_required
+def cargar_designacion():
+    if request.method == "GET":
+        return _render_designacion_admin()
+
+    def _error(mensaje):
+        flash(mensaje, "danger")
+        return _render_designacion_admin(form_data=request.form)
+
+    if LIGA.demo:
+        flash("En la demo no se guardan designaciones.", "info")
+        return redirect(url_for("views.cargar_designacion"))
+    datos, error = _datos_designacion_form(request.form)
+    if error:
+        return _error(error)
+    archivo = request.files.get("archivo")
+    error = bol.validar_pdf(archivo, falta=_FALTA_PDF_DESIGNACION)
+    if error:
+        return _error(error)
+    url_pdf = _subir_pdf_boletin(archivo, "designaciones")
+    if not url_pdf:
+        return _error("No se pudo subir el PDF. Intentá de nuevo.")
+    try:
+        designacion = Designacion(id_autor=current_user.id_usuario, archivo_url=url_pdf)
+        _guardar_designacion(designacion, datos, url_pdf)
+        db.session.add(designacion)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al guardar la designación")
+        _borrar_pdf_boletin(url_pdf)
+        return _error("No se pudo guardar la designación. Intentá de nuevo.")
+    invalidar_cache()
+    flash("Designaciones publicadas.", "success")
+    return redirect(url_for("views.cargar_designacion"))
+
+
+@views.route('/editar_designacion/<int:id_designacion>', methods=['GET', 'POST'])
+@admin_required
+def editar_designacion(id_designacion):
+    designacion = db.session.get(Designacion, id_designacion)
+    if designacion is None:
+        abort(404)
+    if request.method == "GET":
+        return _render_designacion_admin(designacion=designacion)
+
+    def _error(mensaje):
+        flash(mensaje, "danger")
+        return _render_designacion_admin(designacion=designacion, form_data=request.form)
+
+    if LIGA.demo:
+        flash("En la demo no se guardan designaciones.", "info")
+        return redirect(url_for("views.cargar_designacion"))
+    datos, error = _datos_designacion_form(request.form)
+    if error:
+        return _error(error)
+    archivo = request.files.get("archivo")
+    error = bol.validar_pdf(archivo, obligatorio=False)
+    if error:
+        return _error(error)
+    url_nueva = None
+    if archivo and archivo.filename:
+        url_nueva = _subir_pdf_boletin(archivo, "designaciones")
+        if not url_nueva:
+            return _error("No se pudo subir el PDF. Intentá de nuevo.")
+    url_vieja = designacion.archivo_url
+    try:
+        _guardar_designacion(designacion, datos, url_nueva)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al editar la designación")
+        if url_nueva:
+            _borrar_pdf_boletin(url_nueva)
+        return _error("No se pudo guardar la designación. Intentá de nuevo.")
+    if url_nueva:
+        _borrar_pdf_boletin(url_vieja)
+    invalidar_cache()
+    flash("Designaciones actualizadas.", "success")
+    return redirect(url_for("views.cargar_designacion"))
+
+
+@views.route('/eliminar_designacion/<int:id_designacion>', methods=['POST'])
+@admin_required
+def eliminar_designacion(id_designacion):
+    designacion = db.session.get(Designacion, id_designacion)
+    if designacion is None:
+        abort(404)
+    url = designacion.archivo_url
+    try:
+        db.session.delete(designacion)
+        db.session.commit()
+    except Exception:
+        db.session.rollback()
+        current_app.logger.exception("Error al eliminar la designación")
+        flash("No se pudo eliminar. Intentá de nuevo.", "danger")
+        return redirect(url_for("views.cargar_designacion"))
+    _borrar_pdf_boletin(url)
+    invalidar_cache()
+    flash("Designaciones eliminadas.", "success")
+    return redirect(url_for("views.cargar_designacion"))
 
 
 @views.route('/boletin/importar_sanciones', methods=['POST'])

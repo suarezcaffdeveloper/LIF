@@ -175,6 +175,9 @@ class Partido(db.Model):
     # (ver el listener al final del archivo).
     estado = db.Column(db.String(15), nullable=False, default='programado', server_default='programado')
     inicio_real = db.Column(db.DateTime, nullable=True)
+    # Hora (UTC) en que el delegado finalizó el partido: el inicio lo muestra unos minutos como "Finalizado".
+    # Solo la setea el cierre del delegado; las cargas del admin la dejan en NULL.
+    fin_real = db.Column(db.DateTime, nullable=True)
     cerrado_por = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
 
     equipo_local = db.relationship(
@@ -348,6 +351,23 @@ class BoletinSancion(db.Model):
     articulo = db.Column(db.String(100), nullable=True)
 
     boletin = db.relationship('Boletin', back_populates='sanciones')
+
+
+class Designacion(db.Model):
+    """Designaciones arbitrales de una jornada: el PDF que publica la liga."""
+    __tablename__ = 'designacion'
+
+    id_designacion = db.Column(db.Integer, primary_key=True)
+    titulo = db.Column(db.String(300), nullable=False)
+    fecha = db.Column(db.Date, nullable=False, index=True)
+    # 'mayores' / 'inferiores' / 'ambos'
+    bloque = db.Column(db.String(20), nullable=False, default='ambos', server_default='ambos')
+    archivo_url = db.Column(db.String(500), nullable=False)
+    creado = db.Column(db.DateTime, nullable=False, default=datetime.datetime.utcnow)
+    id_autor = db.Column(db.Integer, db.ForeignKey('usuario.id_usuario'), nullable=True)
+
+    def __repr__(self):
+        return f"<Designacion {self.titulo}>"
 
 
 class MensajeContacto(db.Model):

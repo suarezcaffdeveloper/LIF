@@ -15,18 +15,20 @@ from functools import wraps
 
 from flask import Blueprint, current_app, jsonify, render_template, request, redirect, url_for, flash
 from flask_login import current_user
-from sqlalchemy import func
+from sqlalchemy import and_, func, or_
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 from app.database.db import db
 from app.ligas import FORMATO, LIGA
-from app.models.models import Equipo, EventoPartido, Fase, Jugador, JugadorEquipo, Partido, Torneo, Usuario
+from app.models.models import Equipo, EstadoJugadorPartido, EventoPartido, Fase, Jugador, JugadorEquipo, Partido, Torneo, Usuario
 from app.utils.rate_limit import LimitadorIntentos
 
 delegado = Blueprint("delegado", __name__)
 
 CATEGORIAS_EN_VIVO = ("primera", "reserva")
+# Un partido finalizado por el delegado sigue en el bloque "En vivo" del inicio este tiempo.
+MINUTOS_FINALIZADO_EN_VIVO = 30
 ROLES_CARGA = ("delegado", "administrador")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
@@ -621,23 +623,33 @@ def api_finalizar(partido_id):
         db.session.rollback()
         return jsonify(resp), codigo
     partido = db.session.get(Partido, partido_id)
+    partido.fin_real = dt.datetime.utcnow()
+    db.session.commit()
     return _respuesta_estado(partido, "Partido finalizado. Tablas y goleadores actualizados.")
 
 
 # ------------------------------------------------------------------ API pública
 @delegado.route("/api/en_vivo")
 def api_en_vivo():
-    """Partidos que se están jugando ahora, con su marcador. Público y sin caché."""
+    """Partidos en juego ahora, más los que el delegado cerró hace poco. Público y sin caché."""
     partidos = []
     torneo = _torneo_activo()
     if torneo:
+        limite = dt.datetime.utcnow() - dt.timedelta(minutes=MINUTOS_FINALIZADO_EN_VIVO)
+        en_juego = and_(Partido.estado == "en_juego", Partido.jugado.is_(False))
+        recien_cerrado = and_(Partido.estado == "finalizado", Partido.jugado.is_(True), Partido.fin_real >= limite)
         encontrados = (
             Partido.query
-            .filter(Partido.torneo_id == torneo.id, Partido.estado == "en_juego", Partido.jugado.is_(False),
+            .filter(Partido.torneo_id == torneo.id, or_(en_juego, recien_cerrado),
                     func.lower(Partido.categoria).in_(CATEGORIAS_EN_VIVO))
             .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante), joinedload(Partido.fase))
             .order_by(Partido.inicio_real, Partido.id)
             .all()
+        )
+        # Primero los que se siguen jugando; después los recién terminados, el más reciente arriba.
+        encontrados = (
+            [p for p in encontrados if p.estado == "en_juego"]
+            + sorted((p for p in encontrados if p.estado != "en_juego"), key=lambda p: p.fin_real, reverse=True)
         )
         ids = [p.id for p in encontrados]
         por_partido = {i: [] for i in ids}
@@ -645,31 +657,56 @@ def api_en_vivo():
             for e in (EventoPartido.query.filter(EventoPartido.partido_id.in_(ids), EventoPartido.anulado.is_(False))
                       .options(joinedload(EventoPartido.jugador)).order_by(EventoPartido.id)):
                 por_partido[e.partido_id].append(e)
+        # Goleadores de los ya cerrados: salen de lo guardado (refleja correcciones del admin).
+        cerrados = [p for p in encontrados if p.estado != "en_juego"]
+        guardados = {p.id: [] for p in cerrados}
+        equipo_de = {}
+        if cerrados:
+            equipos = {e for p in cerrados for e in (p.equipo_local_id, p.equipo_visitante_id)}
+            for je in JugadorEquipo.query.filter(JugadorEquipo.equipo_id.in_(equipos)):
+                equipo_de.setdefault(je.numero_carnet, set()).add(je.equipo_id)
+            for st in (EstadoJugadorPartido.query
+                       .filter(EstadoJugadorPartido.id_partido.in_(list(guardados)), EstadoJugadorPartido.cant_goles > 0)
+                       .order_by(EstadoJugadorPartido.id_partido, EstadoJugadorPartido.id_jugador)):
+                guardados[st.id_partido].append(st)
+
         for p in encontrados:
             eventos = por_partido[p.id]
-            gl, gv = _marcador(p, eventos)
+            terminado = p.estado != "en_juego"
+            if terminado:
+                gl, gv = p.goles_local, p.goles_visitante
+            else:
+                gl, gv = _marcador(p, eventos)
 
             def _goles(equipo_id):
                 items = []
+                if terminado:
+                    for st in guardados[p.id]:
+                        if equipo_id in equipo_de.get(st.id_jugador, ()):
+                            items.extend([st.jugador.apellido] * st.cant_goles)
                 for e in eventos:
                     if e.equipo_id != equipo_id:
                         continue
                     if e.tipo == "gol_contra":
                         # En contra: no se identifica quién fue; si igual hay nombre cargado, se muestra.
                         items.append(f"{e.jugador.apellido} (en contra)" if e.jugador else "En contra")
-                    else:
+                    elif not terminado:
                         items.append(e.jugador.apellido if e.jugador else "Sin identificar")
                 return items
 
-            partidos.append({
+            item = {
                 "id": p.id,
+                "estado": "finalizado" if terminado else "en_juego",
                 "categoria": _etiqueta_categoria(p),
                 "fase": _fase_label(p),
                 "local": _resumen_equipo(p.equipo_local, gl),
                 "visitante": _resumen_equipo(p.equipo_visitante, gv),
                 "goles_local": _goles(p.equipo_local_id),
                 "goles_visitante": _goles(p.equipo_visitante_id),
-            })
+            }
+            if terminado and p.definido_por_penales and p.penales_local is not None:
+                item["penales"] = {"local": p.penales_local, "visitante": p.penales_visitante}
+            partidos.append(item)
     resp = jsonify({"partidos": partidos})
     resp.headers["Cache-Control"] = "no-store"
     return resp

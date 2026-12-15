@@ -1,0 +1,112 @@
+{% extends "admin/base_admin.html" %}
+{% set editando = designacion is not none %}
+{% block title %}{{ 'Editar designaciones' if editando else 'Cargar designaciones' }}{% endblock %}
+{% block page_title %}{{ 'Editar designaciones' if editando else 'Cargar designaciones' }}{% endblock %}
+{% block page_sub %}Subí el PDF con los árbitros de la jornada, uno para mayores y otro para inferiores si vienen separados.{% endblock %}
+
+{% block extra_head %}
+<style>
+  .bl-aviso { font-size: 12.5px; color: var(--muted); margin: 0; }
+  .bl-tres { display: grid; gap: 16px; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .bl-lista { margin-top: 28px; }
+  .bl-lista h3 { margin: 0 0 12px; font-size: 16px; }
+  .bl-acciones { display: flex; gap: 8px; justify-content: flex-end; flex-wrap: wrap; }
+  .bl-acciones form { margin: 0; }
+  .bl-nombre { font-weight: 600; overflow-wrap: anywhere; }
+  @media (max-width: 900px) { .bl-tres { grid-template-columns: 1fr; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="ad-card">
+  <form class="ad-form" method="POST" enctype="multipart/form-data"
+        action="{{ url_for('views.editar_designacion', id_designacion=designacion.id_designacion) if editando else url_for('views.cargar_designacion') }}">
+    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+    <div class="ad-field">
+      <label for="titulo">Nombre</label>
+      <input type="text" id="titulo" name="titulo" maxlength="300" required
+             placeholder="Ej: Designaciones - Fecha 17 - Mayores"
+             value="{{ form_data.get('titulo', designacion.titulo if editando else '') }}">
+    </div>
+
+    <div class="bl-tres" style="margin-top:16px">
+      <div class="ad-field">
+        <label for="fecha">Fecha de la jornada</label>
+        <input type="date" id="fecha" name="fecha" required
+               value="{{ form_data.get('fecha', designacion.fecha.isoformat() if editando else hoy) }}">
+      </div>
+      <div class="ad-field">
+        <label for="bloque">¿A quién corresponde?</label>
+        {% set actual = form_data.get('bloque', designacion.bloque if editando else 'mayores') %}
+        <select id="bloque" name="bloque" required>
+          {% for clave, etiqueta in bloques.items() %}
+          <option value="{{ clave }}" {{ 'selected' if actual == clave }}>{{ etiqueta }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div class="ad-field">
+        <label for="archivo">PDF{{ '' if editando else ' *' }}</label>
+        <input type="file" id="archivo" name="archivo" accept="application/pdf,.pdf" {{ '' if editando else 'required' }}>
+        <p class="bl-aviso">
+          Hasta {{ max_mb }} MB.
+          {% if editando %}<a href="{{ designacion.archivo_url }}" target="_blank" rel="noopener">Ver PDF actual</a>. Dejalo vacío para conservarlo.{% endif %}
+        </p>
+      </div>
+    </div>
+
+    <div class="ad-form-acciones">
+      <button type="submit" class="ad-btn ad-btn-primario">{{ '✓ Guardar cambios' if editando else '✓ Publicar designaciones' }}</button>
+      {% if editando %}<a class="ad-btn" href="{{ url_for('views.cargar_designacion') }}">Cancelar</a>{% endif %}
+    </div>
+  </form>
+</div>
+
+{% if not editando %}
+<div class="bl-lista">
+  <h3>Designaciones cargadas</h3>
+  {% if designaciones %}
+  <div class="ad-tabla-wrap">
+    <table class="ad-tabla">
+      <thead><tr><th>Nombre</th><th>Fecha</th><th>Para</th><th></th></tr></thead>
+      <tbody>
+        {% for d in designaciones %}
+        <tr>
+          <td class="bl-nombre">{{ d.titulo }}</td>
+          <td>{{ d.fecha.strftime('%d/%m/%Y') }}</td>
+          <td><span class="ad-badge">{{ bloques[d.bloque] }}</span></td>
+          <td>
+            <div class="bl-acciones">
+              <a class="ad-btn ad-btn-sm" href="{{ d.archivo_url }}" target="_blank" rel="noopener">PDF</a>
+              <a class="ad-btn ad-btn-sm" href="{{ url_for('views.editar_designacion', id_designacion=d.id_designacion) }}">Editar</a>
+              <form method="POST" action="{{ url_for('views.eliminar_designacion', id_designacion=d.id_designacion) }}" class="js-eliminar" data-titulo="{{ d.titulo }}">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <button type="submit" class="ad-btn ad-btn-sm ad-btn-peligro">Eliminar</button>
+              </form>
+            </div>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% else %}
+  <p class="bl-aviso">Todavía no hay designaciones cargadas.</p>
+  {% endif %}
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll(".js-eliminar").forEach(f => f.addEventListener("submit", e => {
+  if (!confirm("¿Eliminar «" + f.dataset.titulo + "»? No se puede deshacer.")) e.preventDefault();
+}));
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll(".flash-message").forEach(flash => {
+    setTimeout(() => { flash.style.opacity = "1"; flash.style.transform = "translateY(0)"; }, 100);
+    setTimeout(() => { flash.style.opacity = "0"; flash.style.transform = "translateY(-12px)"; setTimeout(() => flash.remove(), 400); }, 3000);
+  });
+});
+</script>
+{% endblock %}

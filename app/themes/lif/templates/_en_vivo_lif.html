@@ -42,6 +42,11 @@
 .evl-chip{display:inline-flex;align-items:center;gap:8px;background:var(--evl-live);color:#fff;font-family:'Barlow Condensed',sans-serif;
   text-transform:uppercase;font-weight:700;font-size:11px;letter-spacing:.16em;padding:4px 11px;border-radius:999px}
 .evl-chip::before{content:"";width:7px;height:7px;border-radius:50%;background:#fff}
+.evl-chip.fin{background:var(--tinta-dim);color:#fff}
+.evl-chip.fin::before{display:none}
+.evl-pen{margin-top:8px;text-align:center;font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-weight:600;
+  font-size:13px;letter-spacing:.12em;color:var(--tinta-dim)}
+.evl-pen b{color:var(--tinta);font-weight:700}
 .evl-cat{font-family:'Barlow Condensed',sans-serif;text-transform:uppercase;font-size:13px;letter-spacing:.14em;color:var(--tinta-dim);text-align:right}
 .evl-row{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:6px}
 .evl-eq{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;min-width:0}
@@ -99,20 +104,24 @@
     if (!partidos.length) { sec.hidden = true; lista.innerHTML = ""; marcador = {}; return; }
     var nuevo = {};
     lista.innerHTML = partidos.map(function (p) {
-      var m = p.local.goles + "-" + p.visitante.goles;
+      var fin = p.estado === "finalizado", m = p.local.goles + "-" + p.visitante.goles;
       nuevo[p.id] = m;
       // Si el marcador cambió desde la última consulta, la caja del resultado destella un momento.
       var sube = marcador[p.id] !== undefined && marcador[p.id] !== m ? " sube" : "";
-      return '<article class="evl-card"><div class="evl-top"><span class="evl-chip">En vivo</span><span class="evl-cat">' + esc(p.categoria) + " · " + esc(p.fase) + "</span></div>" +
+      return '<article class="evl-card"><div class="evl-top"><span class="evl-chip' + (fin ? ' fin">Finalizado' : '">En vivo') + '</span><span class="evl-cat">' + esc(p.categoria) + " · " + esc(p.fase) + "</span></div>" +
         '<div class="evl-row">' + equipo(p.local) +
         '<div class="evl-res' + sube + '" aria-label="' + esc(p.local.nombre) + " " + p.local.goles + ", " + esc(p.visitante.nombre) + " " + p.visitante.goles + '">' +
         "<span>" + p.local.goles + "</span><i>-</i><span>" + p.visitante.goles + "</span></div>" + equipo(p.visitante) + "</div>" +
+        (p.penales ? '<div class="evl-pen">Penales <b>' + p.penales.local + " - " + p.penales.visitante + "</b></div>" : "") +
         ((p.goles_local.length || p.goles_visitante.length)
           ? '<div class="evl-gol"><div>' + goles(p.goles_local) + "</div><div>" + goles(p.goles_visitante) + "</div></div>" : "") +
         "</article>";
     }).join("");
     marcador = nuevo;
-    cuenta.textContent = partidos.length + (partidos.length === 1 ? " partido en juego" : " partidos en juego");
+    var vivos = partidos.filter(function (p) { return p.estado !== "finalizado"; }).length, fins = partidos.length - vivos, t = [];
+    if (vivos) t.push(vivos + " en juego");
+    if (fins) t.push(fins + (fins === 1 ? " finalizado" : " finalizados"));
+    cuenta.textContent = t.join(" · ");
     sec.hidden = false;
   }
   function consultar() {

@@ -355,10 +355,64 @@ class TestEnVivoPublico:
         assert p["goles_visitante"] == ["En contra"]
         assert "no-store" in c.get("/api/en_vivo").headers["Cache-Control"]
 
-    def test_desaparece_al_finalizar(self, app, del_cli, mundo):
+    def test_al_finalizar_queda_como_finalizado_con_resultado_y_goleadores(self, app, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        gol(del_cli, mundo, "local", mundo["j_a0"])
+        gol(del_cli, mundo, "local", mundo["j_a0"])
+        gc(del_cli, mundo, "visitante", None)
+        assert finalizar(del_cli, mundo).status_code == 200
+        datos = app.test_client().get("/api/en_vivo").get_json()["partidos"]
+        assert len(datos) == 1
+        p = datos[0]
+        assert p["estado"] == "finalizado" and "penales" not in p
+        assert (p["local"]["goles"], p["visitante"]["goles"]) == (3, 0)  # el gol en contra suma al rival
+        assert p["goles_local"] == [f"A{mundo['j_a0']}"] * 2 + ["En contra"]
+        assert p["goles_visitante"] == []
+
+    def test_finalizado_muestra_penales(self, app, del_cli, mundo):
+        with app.app_context():
+            fase = Fase(nombre="Final", orden=3, torneo_id=mundo["torneo"], ida_vuelta=False)
+            db.session.add(fase)
+            db.session.flush()
+            db.session.get(Partido, mundo["p_primera"]).fase_id = fase.id
+            db.session.commit()
+        iniciar(del_cli, mundo)
+        gol(del_cli, mundo, "local", mundo["j_a0"])
+        gol(del_cli, mundo, "visitante", mundo["j_b0"])
+        assert finalizar(del_cli, mundo, penales={"local": 4, "visitante": 3}).status_code == 200
+        p = app.test_client().get("/api/en_vivo").get_json()["partidos"][0]
+        assert p["penales"] == {"local": 4, "visitante": 3}
+
+    def test_se_va_a_los_30_minutos(self, app, del_cli, mundo):
+        import datetime as dt
         iniciar(del_cli, mundo)
         finalizar(del_cli, mundo)
+        c = app.test_client()
+        with app.app_context():
+            p = db.session.get(Partido, mundo["p_primera"])
+            p.fin_real = dt.datetime.utcnow() - dt.timedelta(minutes=29)
+            db.session.commit()
+        assert len(c.get("/api/en_vivo").get_json()["partidos"]) == 1
+        with app.app_context():
+            p = db.session.get(Partido, mundo["p_primera"])
+            p.fin_real = dt.datetime.utcnow() - dt.timedelta(minutes=31)
+            db.session.commit()
+        assert c.get("/api/en_vivo").get_json()["partidos"] == []
+
+    def test_cargado_por_el_admin_no_aparece(self, app, mundo):
+        with app.app_context():
+            p = db.session.get(Partido, mundo["p_primera"])
+            p.jugado = True
+            p.goles_local = 1
+            db.session.commit()
         assert app.test_client().get("/api/en_vivo").get_json()["partidos"] == []
+
+    def test_en_juego_va_antes_que_finalizado(self, app, del_cli, mundo):
+        iniciar(del_cli, mundo, "primera")
+        iniciar(del_cli, mundo, "reserva")
+        finalizar(del_cli, mundo, "primera")
+        estados = [x["estado"] for x in app.test_client().get("/api/en_vivo").get_json()["partidos"]]
+        assert estados == ["en_juego", "finalizado"]
 
     def test_no_expone_datos_del_delegado(self, app, del_cli, mundo):
         iniciar(del_cli, mundo)

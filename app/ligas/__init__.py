@@ -45,7 +45,7 @@ SECCIONES = {
                 '<path d="M6 3h9l4 4v14H6z"/><path d="M14 3v5h5M9 12h7M9 16h7"/>'),
         Seccion("campeones", "Campeones y palmarés", "views.campeones",
                 '<path d="M8 4h8v5a4 4 0 01-8 0zM8 6H5a3 3 0 003 4M16 6h3a3 3 0 01-3 4M12 13v4M8 21h8M10 17h4"/>'),
-        Seccion("parte_arbitral", "Parte arbitral", "views.parte_arbitral",
+        Seccion("designaciones", "Designaciones arbitrales", "views.designaciones",
                 '<path d="M5 3v18M5 4h11l-2 4 2 4H5"/>'),
         Seccion("sanciones", "Sanciones", "views.sanciones",
                 '<circle cx="12" cy="12" r="9"/><path d="M5.6 5.6l12.8 12.8"/>'),

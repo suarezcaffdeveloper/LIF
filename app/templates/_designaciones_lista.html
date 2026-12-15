@@ -1,0 +1,44 @@
+{#- Lista de designaciones arbitrales (acordeón por mes + filtro mayores/inferiores). Mismo estilo .bl-* que boletines. -#}
+{% set meses_cortos = ['ENE','FEB','MAR','ABR','MAY','JUN','JUL','AGO','SEP','OCT','NOV','DIC'] %}
+
+<p class="bl-nota"><strong>Designaciones sujetas a modificaciones.</strong> Si hay cambios, se publica un PDF actualizado.</p>
+
+<div class="bl-filtros" role="group" aria-label="Filtrar designaciones" data-bl-filtros>
+  <button type="button" class="bl-filtro is-activo" data-filtro="todos" aria-pressed="true">Todos</button>
+  <button type="button" class="bl-filtro" data-filtro="mayores" aria-pressed="false">Mayores</button>
+  <button type="button" class="bl-filtro" data-filtro="inferiores" aria-pressed="false">Inferiores</button>
+</div>
+
+<div class="bl-lista" data-bl-lista>
+  {% for etiqueta, items in grupos %}
+  <section class="bl-mes" data-bl-mes>
+    <h2 class="bl-mes-titulo">{{ etiqueta }}</h2>
+    {% for d in items %}
+    <details class="bl-item" data-bloque="{{ d.bloque }}" {{ 'open' if d.id_designacion == reciente }}>
+      <summary>
+        <span class="bl-fecha" aria-hidden="true"><b>{{ '%02d' % d.fecha.day }}</b><i>{{ meses_cortos[d.fecha.month - 1] }}</i></span>
+        <span class="bl-resumen">
+          <span class="bl-titulo">{{ d.titulo }}</span>
+          <span class="bl-meta">
+            <time datetime="{{ d.fecha.isoformat() }}">{{ d.fecha.strftime('%d/%m/%Y') }}</time>
+            <span class="bl-tag bl-tag-{{ d.bloque }}">{{ bloques[d.bloque] }}</span>
+            {% if d.id_designacion == reciente %}<span class="bl-tag bl-tag-nuevo">Última</span>{% endif %}
+          </span>
+        </span>
+        <span class="bl-flecha" aria-hidden="true"></span>
+      </summary>
+
+      <div class="bl-cuerpo">
+        <div class="bl-acciones">
+          <a class="bl-btn bl-btn-principal" href="{{ d.archivo_url }}" target="_blank" rel="noopener">Ver PDF</a>
+          <a class="bl-btn" href="{{ d.archivo_url|url_descarga }}" rel="noopener" download>Descargar</a>
+        </div>
+      </div>
+    </details>
+    {% endfor %}
+  </section>
+  {% endfor %}
+  <p class="bl-sin-resultados" data-bl-vacio hidden>No hay designaciones para este filtro.</p>
+</div>
+
+{% include "_bl_filtro_js.html" %}

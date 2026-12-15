@@ -8,6 +8,7 @@
 .bl-eyebrow{font-family:'Barlow Condensed',sans-serif;font-size:.8rem;font-weight:700;letter-spacing:.2em;text-transform:uppercase;color:var(--verde);margin-bottom:10px}
 .bl-h1{font-family:'Barlow Condensed',sans-serif;font-size:clamp(2rem,6vw,3.2rem);font-weight:900;text-transform:uppercase;color:#fff;margin:0 0 24px;line-height:1}
 
+.bl-nota{margin:0 0 20px;padding:12px 16px;border-left:3px solid var(--verde);background:rgba(255,255,255,.04);border-radius:0 10px 10px 0;font-size:.95rem;color:var(--texto)}
 .bl-filtros{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px}
 .bl-filtro{font:700 .9rem 'Barlow Condensed',sans-serif;letter-spacing:.1em;text-transform:uppercase;padding:0 18px;min-height:44px;border-radius:999px;border:1px solid var(--borde);background:transparent;color:var(--texto-dim);cursor:pointer}
 .bl-filtro.is-activo{background:var(--verde);border-color:var(--verde);color:#000}
@@ -55,8 +56,8 @@
 
 {% block content %}
 <div class="bl-page">
-  <div class="bl-eyebrow">Información oficial</div>
+  <div class="bl-eyebrow">{{ eyebrow|default("Información oficial") }}</div>
   <h1 class="bl-h1">{{ seccion.etiqueta }}</h1>
-  {% include "_boletines_lista.html" %}
+  {% include lista_parcial|default("_boletines_lista.html") %}
 </div>
 {% endblock %}
