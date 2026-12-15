@@ -27,6 +27,9 @@
   var sesionVencida = false;
   var firma = "";
   var timerCola = null;
+  var enPregunta = null;              // gol de la cola frenado porque parece repetido (espera decisión)
+  var conocidos = null;               // ids de goles ya vistos (para avisar los que cargó el otro delegado)
+  var SEG_DUP = 20;                   // igual que SEGUNDOS_DUPLICADO del servidor
 
   /* ---------------------------------------------------------- utilidades */
   function leerCola() {
@@ -79,7 +82,19 @@
     });
   }
 
-  function aplicar(partido) {
+  function aplicar(partido, desdeRefresco) {
+    var ids = {};
+    partido.eventos.forEach(function (e) { ids[e.id] = e; });
+    if (conocidos && desdeRefresco) {
+      partido.eventos.forEach(function (e) {
+        if (!conocidos[e.id]) {
+          var eq = e.lado === "local" ? partido.local : partido.visitante;
+          aviso((e.tipo === "gol_contra" ? "Gol en contra" : "Gol de " + eq.nombre) + (e.jugador ? " · " + e.jugador : "") +
+                (e.cargado_por ? " (cargado por " + e.cargado_por + ")" : ""), false);
+        }
+      });
+    }
+    conocidos = ids;
     // El plantel solo viene en la primera carga: se conserva.
     if (S && S.local && S.local.jugadores && !partido.local.jugadores) {
       partido.local.jugadores = S.local.jugadores;
@@ -96,13 +111,21 @@
   }
   function pendientes(lado) {
     var n = 0;
-    cola.forEach(function (it) { if (lado_que_suma(it) === lado) n++; });
+    cola.forEach(function (it) { if (it !== enPregunta && lado_que_suma(it) === lado) n++; });
     return n;
   }
   function encolar(tipo, lado, jugadorId) {
-    cola.push({ k: tipo, lado: lado, jugador_id: jugadorId, token: token(), ts: Date.now() });
+    var item = { k: tipo, lado: lado, jugador_id: jugadorId, token: token(), ts: Date.now() };
+    cola.push(item);
     guardarCola();
     vibrar();
+    var previo = repetidoLocal(item);
+    if (previo) {   // ya se ve en pantalla: preguntar sin esperar al servidor
+      enPregunta = item;
+      item.info = { tipo: previo.tipo, jugador: previo.jugador, cargado_por: previo.cargado_por,
+                    hace_segundos: Math.round((Date.now() - new Date(previo.hora).getTime()) / 1000) };
+      preguntarRepetido(item, item.info);
+    }
     render();
     procesarCola();
   }
@@ -110,12 +133,50 @@
     clearTimeout(timerCola);
     timerCola = setTimeout(procesarCola, ms);
   }
+  // ¿Ya hay un gol igual (mismo equipo y goleador) cargado hace instantes? Devuelve ese gol o null.
+  function repetidoLocal(item) {
+    var suma = lado_que_suma(item);
+    var t = item.ts || Date.now();
+    var hallado = null;
+    (S ? S.eventos : []).forEach(function (e) {
+      if (e.tipo !== item.k || e.lado !== suma || (e.jugador_id || null) !== (item.jugador_id || null)) return;
+      var cuando = e.hora ? new Date(e.hora).getTime() : 0;
+      if (cuando && Math.abs(t - cuando) <= SEG_DUP * 1000) hallado = e;
+    });
+    return hallado;
+  }
+
+  function preguntarRepetido(item, info) {
+    var quien = info.cargado_por ? " (lo cargó " + esc(info.cargado_por) + ")" : "";
+    var que = info.tipo === "gol_contra" ? "un gol en contra" : "un gol de " + esc(info.jugador || "Sin identificar");
+    var seg = Math.max(0, info.hace_segundos);
+    abrirHoja("¿Es el mismo gol?");
+    hojaCuerpo.innerHTML = "<p>Hace " + seg + " s ya se cargó " + que + quien + ". Si es el mismo, no lo cargues otra vez.</p>" +
+      '<div class="dg-sec"><button type="button" class="ad-btn" id="dg-mismo">Es el mismo, descartar</button>' +
+      '<button type="button" class="ad-btn ad-btn-primario" id="dg-otro">Es otro gol, cargarlo</button></div>';
+    document.getElementById("dg-mismo").onclick = function () {
+      cerrarHoja(); quitarDeCola(item); aviso("Gol descartado: ya estaba cargado.", false);
+    };
+    document.getElementById("dg-otro").onclick = function () {
+      cerrarHoja(); item.confirmar = true; enPregunta = null; render(); procesarCola();
+    };
+  }
+  function quitarDeCola(item) {
+    var i = cola.indexOf(item);
+    if (i !== -1) cola.splice(i, 1);
+    guardarCola();
+    if (enPregunta === item) enPregunta = null;
+    render();
+    procesarCola();
+  }
+
   function procesarCola() {
-    if (enviando || !cola.length || sesionVencida) return;
+    if (enviando || !cola.length || sesionVencida || enPregunta) return;
     enviando = true;
     var item = cola[0];
     pedir(BASE + "/partido/" + PID + "/" + item.k, "POST",
-          { lado: item.lado, jugador_id: item.jugador_id, token: item.token })
+          { lado: item.lado, jugador_id: item.jugador_id, token: item.token, ts: item.ts,
+            confirmar_duplicado: item.confirmar === true })
       .then(function (r) {
         sinRed = false;
         if (r.status === 401) { sesionVencida = true; return; }
@@ -125,6 +186,14 @@
           return;
         }
         if (r.status >= 500 || r.status === 429) { programarReintento(5000); return; }
+        if (r.status === 409 && r.body && r.body.duplicado) {
+          // Parece repetido: no se descarta solo, decide el delegado.
+          enPregunta = item;
+          var info = r.body.evento || {};
+          item.info = info;
+          preguntarRepetido(item, info);
+          return;
+        }
         // 4xx: el servidor lo rechazó (partido cerrado, jugador inválido...). Reintentar no sirve.
         cola.shift(); guardarCola();
         aviso((r.body && r.body.message) || "No se pudo cargar el gol.", true);
@@ -165,7 +234,7 @@
       .then(function (r) {
         sinRed = false;
         if (r.status === 401) { sesionVencida = true; render(); return; }
-        if (r.status === 200 && r.body.partido) { aplicar(r.body.partido); render(); return; }
+        if (r.status === 200 && r.body.partido) { aplicar(r.body.partido, !conPlantel); render(); return; }
         if (r.status === 400 || r.status === 404) { location.href = URL_PANEL; }
       })
       .catch(function () { sinRed = true; render(); });
@@ -241,6 +310,7 @@
   // Un gol en contra no identifica a nadie: se manda como gol_contra del lado rival (suma para este equipo).
   function pedirGol(lado) {
     var eq = equipo(lado);
+    refrescar(false);  // por si el otro delegado cargó algo hace instantes
     elegirJugador("Gol de " + eq.nombre, jugadores[lado] || [], function (v) {
       if (v === "gc") encolar("gol_contra", rival(lado), null);
       else encolar("gol", lado, v);
@@ -367,6 +437,9 @@
     if (sesionVencida) {
       h += '<div class="dg-aviso err">' + ico("alerta") + '<span>Se cerró tu sesión. Los goles pendientes quedan guardados en este celular. ' +
            '<a href="/login">Volver a iniciar sesión</a></span></div>';
+    } else if (enPregunta) {
+      h += '<div class="dg-aviso warn">' + ico("alerta") + '<span>Hay un gol que parece repetido y falta confirmar. ' +
+           '<a href="#" data-act="resolver-dup">Revisar</a></span></div>';
     } else if (cola.length) {
       h += '<div class="dg-aviso warn">' + ico("reloj") + "<span>" + cola.length + " gol" + (cola.length > 1 ? "es" : "") + " sin enviar" +
            (sinRed ? ": sin señal. Se reintenta solo." : "…") + "</span></div>";
@@ -420,6 +493,7 @@
     else if (act === "iniciar") iniciar();
     else if (act === "cancelar-inicio") cancelarInicio();
     else if (act === "finalizar") finalizar();
+    else if (act === "resolver-dup" && enPregunta) { e.preventDefault(); preguntarRepetido(enPregunta, enPregunta.info || {}); }
   });
 
   /* ---------------------------------------------------------- arranque */
@@ -427,7 +501,7 @@
   setInterval(function () {
     if (document.hidden || ocupado || !hoja.hidden) return;
     refrescar(false);
-  }, 8000);
+  }, 3000);
   window.addEventListener("online", function () { sinRed = false; procesarCola(); refrescar(false); });
   document.addEventListener("visibilitychange", function () { if (!document.hidden) { refrescar(false); procesarCola(); } });
 })();

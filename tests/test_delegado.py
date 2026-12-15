@@ -1,10 +1,13 @@
 """Delegados: permisos, carga de goles en vivo, cierre del partido y marcador público."""
+import datetime as dt
+
 import pytest
 
 from app.database.db import db
 from app.models.models import (Club, Equipo, EstadoJugadorPartido, EventoPartido, Fase, Jugador, JugadorEquipo,
                                Partido, Torneo)
 from app.routes import views as v
+from app.routes.delegado import SEGUNDOS_DUPLICADO
 from conftest import _crear_usuario, _login, token_de
 
 
@@ -71,14 +74,15 @@ def tok():
     return f"tok-{_n['i']:06d}-abcdef"
 
 
-def gol(c, m, lado="local", jugador=None, cat="primera", token=None):
+def gol(c, m, lado="local", jugador=None, cat="primera", token=None, confirmar=True):
+    # Por defecto confirma el aviso de "gol repetido": la mayoría de los tests cargan varios goles seguidos.
     return post(c, f"/api/delegado/partido/{m['p_' + cat]}/gol",
-                {"lado": lado, "jugador_id": jugador, "token": token or tok()})
+                {"lado": lado, "jugador_id": jugador, "token": token or tok(), "confirmar_duplicado": confirmar})
 
 
-def gc(c, m, lado, jugador=None, cat="primera"):
+def gc(c, m, lado, jugador=None, cat="primera", confirmar=True):
     return post(c, f"/api/delegado/partido/{m['p_' + cat]}/gol_contra",
-                {"lado": lado, "jugador_id": jugador, "token": tok()})
+                {"lado": lado, "jugador_id": jugador, "token": tok(), "confirmar_duplicado": confirmar})
 
 
 def iniciar(c, m, cat="primera"):
@@ -261,6 +265,52 @@ class TestReglas:
         assert r.status_code == 200 and r.get_json()["partido"]["local"]["goles"] == 1
         with app.app_context():
             assert EventoPartido.query.count() == 1
+
+    def test_gol_repetido_pide_confirmacion(self, app, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        assert gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False).status_code == 201
+        r = gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False)  # el otro delegado, tokens distintos
+        assert r.status_code == 409 and r.get_json()["duplicado"] is True
+        with app.app_context():
+            assert EventoPartido.query.count() == 1
+        r = gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=True)  # "es otro gol"
+        assert r.status_code == 201 and r.get_json()["partido"]["local"]["goles"] == 2
+
+    def test_gol_distinto_no_se_frena(self, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        assert gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False).status_code == 201
+        assert gol(del_cli, mundo, "local", mundo["j_a1"], confirmar=False).status_code == 201  # otro jugador
+        assert gol(del_cli, mundo, "visitante", mundo["j_b0"], confirmar=False).status_code == 201  # otro equipo
+        assert gc(del_cli, mundo, "local", confirmar=False).status_code == 201  # en contra no es un gol propio
+
+    def test_sin_identificar_repetido_tambien_avisa(self, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        assert gol(del_cli, mundo, "local", None, confirmar=False).status_code == 201
+        assert gol(del_cli, mundo, "local", None, confirmar=False).status_code == 409
+
+    def test_pasada_la_ventana_no_avisa(self, app, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False)
+        with app.app_context():
+            e = EventoPartido.query.one()
+            e.creado_en = dt.datetime.utcnow() - dt.timedelta(seconds=SEGUNDOS_DUPLICADO + 5)
+            db.session.commit()
+        assert gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False).status_code == 201
+
+    def test_gol_anulado_no_cuenta_como_repetido(self, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        r = gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False)
+        post(del_cli, f"/api/delegado/evento/{r.get_json()['partido']['eventos'][0]['id']}/anular")
+        assert gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False).status_code == 201
+
+    def test_la_hora_del_toque_vale_para_la_cola_offline(self, del_cli, mundo):
+        iniciar(del_cli, mundo)
+        gol(del_cli, mundo, "local", mundo["j_a0"], confirmar=False)
+        viejo = int((dt.datetime.utcnow() - dt.timedelta(minutes=3)).replace(tzinfo=dt.timezone.utc).timestamp() * 1000)
+        # un gol que se tocó hace 3 minutos y recién llega no se confunde con el de hace instantes
+        r = post(del_cli, f"/api/delegado/partido/{mundo['p_primera']}/gol",
+                 {"lado": "local", "jugador_id": mundo["j_a0"], "token": tok(), "ts": viejo})
+        assert r.status_code == 201
 
     def test_inferiores_no_se_cargan_en_vivo(self, del_cli, mundo):
         r = iniciar(del_cli, mundo, "quinta")

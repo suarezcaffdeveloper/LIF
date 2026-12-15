@@ -29,7 +29,11 @@ delegado = Blueprint("delegado", __name__)
 CATEGORIAS_EN_VIVO = ("primera", "reserva")
 # Un partido finalizado por el delegado sigue en el bloque "En vivo" del inicio este tiempo.
 MINUTOS_FINALIZADO_EN_VIVO = 30
-ROLES_CARGA = ("delegado", "administrador")
+# Dos goles iguales (mismo equipo y goleador) con menos de esto entre sí se piden confirmar:
+# casi seguro lo cargaron los dos delegados a la vez. Con confirmar_duplicado se guarda igual.
+SEGUNDOS_DUPLICADO = 20
+MINUTOS_MAX_COLA = 10  # hasta cuánto atrás se acepta la hora de un toque que esperó en la cola offline
+ROLES_CARGA =("delegado", "administrador")
 _TOKEN_RE = re.compile(r"^[A-Za-z0-9_-]{8,64}$")
 
 # Tope de escrituras por usuario: frena un script o un dedo enloquecido, no a un delegado real
@@ -420,6 +424,48 @@ def api_deshacer_inicio(partido_id):
     return _respuesta_estado(partido, "Se canceló el inicio del partido.")
 
 
+def _momento_del_toque(ts_ms):
+    """Cuándo se tocó el botón (UTC naive). Un gol que esperó en la cola offline conserva su hora real."""
+    ahora = dt.datetime.utcnow()
+    if isinstance(ts_ms, bool) or not isinstance(ts_ms, (int, float)):
+        return ahora
+    try:
+        momento = dt.datetime.utcfromtimestamp(ts_ms / 1000)
+    except (OverflowError, OSError, ValueError):
+        return ahora
+    return min(ahora, max(momento, ahora - dt.timedelta(minutes=MINUTOS_MAX_COLA)))
+
+
+def _gol_parecido(partido_id, tipo, equipo_suma, jugador_id, ts_ms):
+    """Un gol igual (tipo, equipo y goleador) cargado hace instantes: casi seguro lo cargó el otro delegado."""
+    momento = _momento_del_toque(ts_ms)
+    ventana = dt.timedelta(seconds=SEGUNDOS_DUPLICADO)
+    return (
+        EventoPartido.query
+        .filter(EventoPartido.partido_id == partido_id, EventoPartido.anulado.is_(False),
+                EventoPartido.tipo == tipo, EventoPartido.equipo_id == equipo_suma,
+                EventoPartido.jugador_id.is_(None) if jugador_id is None else EventoPartido.jugador_id == jugador_id,
+                EventoPartido.creado_en >= momento - ventana, EventoPartido.creado_en <= momento + ventana)
+        .options(joinedload(EventoPartido.jugador))
+        .order_by(EventoPartido.id.desc())
+        .first()
+    )
+
+
+def _duplicado(evento):
+    autor = db.session.get(Usuario, evento.creado_por) if evento.creado_por else None
+    segundos = max(0, int((dt.datetime.utcnow() - evento.creado_en).total_seconds()))
+    nombre = _nombre_jugador(evento.jugador) if evento.tipo == "gol" else None
+    cargado_por = (autor.nombre_completo or autor.email) if autor else None
+    return jsonify({
+        "success": False, "duplicado": True,
+        "message": "Ya hay un gol igual cargado hace instantes.",
+        "evento": {"id": evento.id, "tipo": evento.tipo, "jugador": nombre or (
+            "Sin identificar" if evento.tipo == "gol" else None),
+            "cargado_por": cargado_por, "hace_segundos": segundos},
+    }), 409
+
+
 def _crear_evento(partido_id, tipo):
     limite = _limitar()
     if limite is not None:
@@ -458,6 +504,11 @@ def _crear_evento(partido_id, tipo):
     equipo_suma = equipo_lado if tipo == "gol" else equipo_rival
     if jugador_id is not None and not _jugador_del_equipo(jugador_id, equipo_lado):
         return _error("Ese jugador no pertenece al equipo elegido.")
+
+    if data.get("confirmar_duplicado") is not True:
+        parecido = _gol_parecido(partido.id, tipo, equipo_suma, jugador_id, data.get("ts"))
+        if parecido is not None:
+            return _duplicado(parecido)
 
     evento = EventoPartido(
         partido_id=partido.id, tipo=tipo, equipo_id=equipo_suma, jugador_id=jugador_id,
