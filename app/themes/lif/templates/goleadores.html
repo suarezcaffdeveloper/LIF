@@ -48,17 +48,20 @@
 .gl-scroll{max-height:420px;overflow-y:auto;scrollbar-width:thin}
 .gl-vacio{padding:32px 20px;text-align:center;color:var(--tinta-dim);font-size:15px}
 
-/* Tarjetas de resumen */
-.gl-strip{display:grid;gap:16px;margin-top:24px}
+/* Tarjetas de resumen (mismo lenguaje visual que las estadísticas de la tabla de posiciones) */
+.gl-strip{display:grid;gap:12px;margin-top:24px}
 @media(min-width:760px){.gl-strip{grid-template-columns:repeat(3,minmax(0,1fr))}}
-.gl-st{display:flex;gap:16px;align-items:center;padding:20px;background:var(--papel);border:1px solid var(--linea-fuerte);border-radius:14px;box-shadow:0 1px 0 rgba(14,16,19,.04),0 18px 40px -26px rgba(14,16,19,.35)}
-.gl-ico{width:52px;height:52px;flex:none;border-radius:12px;background:var(--negro);display:grid;place-items:center;font-size:24px;line-height:1}
-.gl-ico i{display:block;width:22px;height:30px;border-radius:3px;transform:rotate(8deg)}
-.gl-ico i.am{background:#f1c40f}.gl-ico i.ro{background:#d94b4b}
-.gl-st small{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.16em;text-transform:uppercase;color:var(--azul)}
-.gl-st b{display:block;font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:23px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;margin:2px 0}
-.gl-st span{font-size:14px;color:var(--tinta-dim)}
-.gl-st em{font-style:normal;font-family:'Barlow Condensed',sans-serif;font-weight:700;color:var(--tinta)}
+.gl-st{display:flex;flex-direction:column;gap:12px;padding:16px 18px;background:var(--papel);border:1px solid var(--linea);border-radius:12px;transition:border-color .2s}
+.gl-st:hover{border-color:var(--azul)}
+.gl-st small{font-family:'Barlow Condensed',sans-serif;font-weight:600;font-size:12px;letter-spacing:.18em;text-transform:uppercase;color:var(--tinta-dim)}
+.gl-st-eq{display:flex;align-items:center;gap:10px;min-width:0}
+.gl-ico{width:30px;height:30px;flex:none;display:grid;place-items:center;background:#fff;border:1px solid var(--linea);border-radius:50%;color:var(--tinta)}
+.gl-ico svg{width:16px;height:16px;display:block}
+.gl-ico .c-am{fill:#e6b422}.gl-ico .c-ro{fill:#c24a4a}
+.gl-st-eq b{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:18px;letter-spacing:.04em;text-transform:uppercase;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gl-st-v{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin-top:auto}
+.gl-st-v strong{font-family:'Barlow Condensed',sans-serif;font-weight:700;font-size:30px;line-height:1;color:var(--azul);font-variant-numeric:tabular-nums}
+.gl-st-v span{font-size:13px;color:var(--tinta-dim)}
 @media(max-width:600px){.gl-hero{padding-top:96px}}
 </style>
 {% endblock %}
@@ -118,14 +121,18 @@
     {% if stats %}
     <div class="gl-strip">
       {% for key, stat in stats.items() %}
-      <div class="gl-st">
-        <div class="gl-ico">{% if key == 'amarillas' %}<i class="am"></i>{% elif key == 'rojas' %}<i class="ro"></i>{% else %}{{ stat.icon }}{% endif %}</div>
-        <div>
-          <small>{{ stat.titulo }}</small>
+      <article class="gl-st">
+        <small>{{ stat.titulo }}</small>
+        <div class="gl-st-eq">
+          <span class="gl-ico" aria-hidden="true">
+            {% if key == 'amarillas' %}<svg viewBox="0 0 16 16"><rect class="c-am" x="4" y="2" width="8" height="12" rx="1.5"/></svg>
+            {% elif key == 'rojas' %}<svg viewBox="0 0 16 16"><rect class="c-ro" x="4" y="2" width="8" height="12" rx="1.5"/></svg>
+            {% else %}<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round" stroke-linecap="round"><circle cx="8" cy="8" r="6.2"/><path d="M8 5.2l2.4 1.75-.9 2.8H6.5l-.9-2.8z" fill="currentColor"/><path d="M8 5.2V1.9M10.4 6.95l3-1M9.5 9.75l1.9 2.6M6.5 9.75l-1.9 2.6M5.6 6.95l-3-1"/></svg>{% endif %}
+          </span>
           <b>{{ stat.equipo or '—' }}</b>
-          <span><em>{{ stat.valor }}</em> {{ 'goles' if key == 'goles' else ('amarillas' if key == 'amarillas' else 'rojas') }} · {{ stat.descripcion|replace('(','')|replace(')','') }}</span>
         </div>
-      </div>
+        <div class="gl-st-v"><strong>{{ stat.valor }}</strong><span>{{ 'goles' if key == 'goles' else ('amarillas' if key == 'amarillas' else 'rojas') }} · {{ stat.descripcion|replace('(','')|replace(')','') }}</span></div>
+      </article>
       {% endfor %}
     </div>
     {% endif %}
