@@ -19,6 +19,7 @@
 .est select:focus, .est input[type="number"]:focus { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px var(--acento-tinte); }
 .est select:disabled, .est input:disabled { opacity: .55; cursor: not-allowed; }
 .est optgroup { font-weight: 700; }
+.est select option, .est select optgroup { background: var(--surface); color: var(--text); }
 .est .selector-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 16px; }
 
 /* Categoría */
