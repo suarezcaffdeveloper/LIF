@@ -140,6 +140,7 @@ def _datos_portada():
 
     for cat in LIGA.categorias:
         jornada, partidos, fase_label = None, [], None
+        proximos = []
         if torneo:
             regular = (
                 Partido.query
@@ -190,13 +191,16 @@ def _datos_portada():
                     )
                     fase_label = f"Fecha {jornada}"
 
-            pendiente = (
+            # Próximos partidos de la categoría (alimentan la cinta del hero)
+            proximos = (
                 Partido.query.filter(Partido.torneo_id == torneo.id, func.lower(Partido.categoria) == cat.slug,
                                      Partido.jugado == False, Partido.estado != 'en_juego', Partido.fecha_partido >= hoy)
                 .options(joinedload(Partido.equipo_local), joinedload(Partido.equipo_visitante))
                 .order_by(Partido.fecha_partido, Partido.hora_partido)
-                .first()
+                .limit(6)
+                .all()
             )
+            pendiente = proximos[0] if proximos else None
             if pendiente:
                 def _cuando(p):
                     return (p.fecha_partido, p.hora_partido or dt.time(0))
@@ -212,6 +216,7 @@ def _datos_portada():
             "jornada": jornada,
             "fecha_label": fase_label,
             "partidos": partidos,
+            "proximos": proximos,
             "tabla": recalcular_tabla_posiciones(cat.slug),
             "goleadores": goleadores,
         })

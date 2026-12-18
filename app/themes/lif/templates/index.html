@@ -14,8 +14,9 @@
 {% set por_jugar = [] %}
 {% for c in cats %}
   {% for m in c.partidos %}
-    {% if m.jugado %}{% if jugados.append((c, m)) %}{% endif %}{% else %}{% if por_jugar.append((c, m)) %}{% endif %}{% endif %}
+    {% if m.jugado %}{% if jugados.append((c, m)) %}{% endif %}{% endif %}
   {% endfor %}
+  {% for m in c.proximos %}{% if por_jugar.append((c, m)) %}{% endif %}{% endfor %}
 {% endfor %}
 <section class="hero" id="hero">
   <div class="hero-ghost" aria-hidden="true"><span>Liga</span><span>Interprovincial</span><span>de Fútbol</span></div>
